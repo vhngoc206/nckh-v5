@@ -11,8 +11,21 @@ from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, Stri
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 
+_URL_KEYS = ("DATABASE_URL", "POSTGRES_URL", "STORAGE_DATABASE_URL", "STORAGE_POSTGRES_URL", "STORAGE_URL")
+
+
+def _find_postgres_url() -> str:
+    """DATABASE_URL, hoặc biến mà tích hợp Neon của Vercel tạo ra (có thể có tiền tố như STORAGE_)."""
+    for k in _URL_KEYS:
+        if os.environ.get(k, "").strip():
+            return os.environ[k].strip()
+    cands = [(k, v.strip()) for k, v in os.environ.items() if v.strip().startswith(("postgres://", "postgresql://"))]
+    cands.sort(key=lambda kv: ("UNPOOLED" in kv[0] or "NON_POOLING" in kv[0], "DATABASE_URL" not in kv[0], kv[0]))
+    return cands[0][1] if cands else ""
+
+
 def _db_url() -> str:
-    url = os.environ.get("DATABASE_URL", "").strip()
+    url = _find_postgres_url()
     if not url:
         return "sqlite:///" + os.path.join(os.path.dirname(__file__), "..", "local.db")
     if url.startswith("postgres://"):
@@ -23,8 +36,14 @@ def _db_url() -> str:
 
 
 DB_URL = _db_url()
-engine = create_engine(DB_URL, pool_pre_ping=True, pool_recycle=280,
-                       connect_args={"check_same_thread": False} if DB_URL.startswith("sqlite") else {})
+if DB_URL.startswith("sqlite"):
+    engine = create_engine(DB_URL, connect_args={"check_same_thread": False})
+elif os.environ.get("VERCEL"):
+    # Hàm serverless: không giữ pool; tắt prepared statement để chạy qua pooler của Neon
+    from sqlalchemy.pool import NullPool
+    engine = create_engine(DB_URL, poolclass=NullPool, connect_args={"prepare_threshold": None})
+else:
+    engine = create_engine(DB_URL, pool_pre_ping=True, pool_recycle=280, connect_args={"prepare_threshold": None})
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
