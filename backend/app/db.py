@@ -91,6 +91,13 @@ class Order(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class AppConfig(Base):
+    """Cấu hình lưu trong DB (vd. khóa ký JWT tự sinh) để không phải đặt biến bí mật khi deploy."""
+    __tablename__ = "app_config"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+
+
 class Review(Base):
     __tablename__ = "reviews"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

@@ -37,10 +37,11 @@ ADMIN_EMAIL=ban@vidu.com ADMIN_PASSWORD=... uvicorn backend.app.main:app --port 
 
 1. Vào vercel.com → **Add New… → Project** → chọn repo này → **Import**. Ở bước cấu hình, chọn nhánh `feature/v5-backend` (hoặc sau khi tạo: Settings → Git → Production Branch = `feature/v5-backend`).
 2. Tab **Storage** của project → **Create Database → Neon (Postgres)** → kết nối với project. Vercel tự thêm biến `DATABASE_URL`.
-3. **Settings → Environment Variables**, thêm:
-   - `JWT_SECRET` = một chuỗi ngẫu nhiên dài (≥ 32 ký tự)
-   - `ADMIN_EMAIL`, `ADMIN_PASSWORD` = tài khoản quản trị bạn muốn dùng
+3. **Settings → Environment Variables**, thêm `ADMIN_EMAIL` = email của người quản trị.
 4. **Deployments → Redeploy**. Link có dạng `https://<tên-project>.vercel.app`.
+5. Mở link, bấm *Đăng nhập → Đăng ký* bằng đúng `ADMIN_EMAIL` → tài khoản đó là quản trị viên.
+
+Khóa ký phiên đăng nhập tự sinh và lưu trong database (bảng `app_config`); muốn tự đặt thì thêm biến `JWT_SECRET`.
 
 Vercel build giao diện bằng `npm run build`, còn `api/index.py` chạy backend FastAPI như một hàm Python (cấu hình trong `vercel.json`).
 

@@ -1,4 +1,7 @@
-"""Đăng nhập: mật khẩu băm bcrypt, phiên bằng JWT (Bearer). JWT_SECRET đặt ở biến môi trường khi deploy."""
+"""Đăng nhập: mật khẩu băm bcrypt, phiên bằng JWT (Bearer).
+
+Khóa ký JWT: biến môi trường JWT_SECRET nếu có; nếu không, tự sinh một lần và lưu trong bảng app_config.
+Quản trị viên: người đăng ký bằng ADMIN_EMAIL (hoặc tạo sẵn nếu đặt thêm ADMIN_PASSWORD)."""
 from __future__ import annotations
 
 import os, secrets
@@ -7,13 +10,31 @@ from datetime import timedelta
 import bcrypt, jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .db import SessionLocal, User, init_db, now
+from .db import AppConfig, SessionLocal, User, init_db, now
 
-JWT_SECRET = os.environ.get("JWT_SECRET") or secrets.token_urlsafe(48)
-if not os.environ.get("JWT_SECRET"):
-    print("!! JWT_SECRET chưa đặt — dùng khóa tạm, mọi phiên đăng nhập mất khi server khởi động lại.")
+_secret: str | None = os.environ.get("JWT_SECRET") or None
+
+
+def jwt_secret(db: Session) -> str:
+    global _secret
+    if _secret:
+        return _secret
+    row = db.get(AppConfig, "jwt_secret")
+    if row is None:
+        try:
+            db.add(AppConfig(key="jwt_secret", value=secrets.token_urlsafe(48))); db.commit()
+        except IntegrityError:          # hai máy chủ cùng tạo một lúc
+            db.rollback()
+        row = db.get(AppConfig, "jwt_secret")
+    _secret = row.value
+    return _secret
+
+
+def admin_email() -> str:
+    return os.environ.get("ADMIN_EMAIL", "").strip().lower()
 JWT_DAYS = 7
 bearer = HTTPBearer(auto_error=False)
 
@@ -46,16 +67,16 @@ def check_pw(pw: str, h: str) -> bool:
         return False
 
 
-def make_token(user: User) -> str:
+def make_token(user: User, db: Session) -> str:
     return jwt.encode({"sub": str(user.id), "role": user.role, "exp": now() + timedelta(days=JWT_DAYS)},
-                      JWT_SECRET, algorithm="HS256")
+                      jwt_secret(db), algorithm="HS256")
 
 
 def optional_user(cred: HTTPAuthorizationCredentials | None = Depends(bearer), db: Session = Depends(get_db)) -> User | None:
     if not cred:
         return None
     try:
-        uid = int(jwt.decode(cred.credentials, JWT_SECRET, algorithms=["HS256"])["sub"])
+        uid = int(jwt.decode(cred.credentials, jwt_secret(db), algorithms=["HS256"])["sub"])
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
     return db.get(User, uid)
@@ -74,15 +95,16 @@ def admin_user(u: User = Depends(current_user)) -> User:
 
 
 def ensure_admin(db: Session):
-    """Tạo/cập nhật tài khoản quản trị từ ADMIN_EMAIL + ADMIN_PASSWORD (đặt ở biến môi trường Render)."""
-    email, pw = os.environ.get("ADMIN_EMAIL", "").strip().lower(), os.environ.get("ADMIN_PASSWORD", "")
-    if not email or not pw:
+    """ADMIN_EMAIL: tài khoản có email này là quản trị (tự đăng ký trên web).
+    Nếu đặt thêm ADMIN_PASSWORD thì tạo sẵn / cập nhật mật khẩu cho tài khoản đó."""
+    email, pw = admin_email(), os.environ.get("ADMIN_PASSWORD", "")
+    if not email:
         return
     u = db.query(User).filter(User.email == email).first()
-    if u is None:
+    if u is None and pw:
         db.add(User(email=email, name="Quản trị viên", password_hash=hash_pw(pw), role="admin"))
-    else:
+    elif u is not None:
         u.role = "admin"
-        if not check_pw(pw, u.password_hash):
+        if pw and not check_pw(pw, u.password_hash):
             u.password_hash = hash_pw(pw)
     db.commit()

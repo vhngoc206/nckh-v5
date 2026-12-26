@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import v5
 from .db import Order, PriceChange, ProductState, Review, SessionLocal, User, now
-from .security import admin_user, check_pw, current_user, get_db, hash_pw, make_token
+from .security import admin_email, admin_user, check_pw, current_user, get_db, hash_pw, make_token
 
 app = FastAPI(title="ShopMart × Model V5", version="1.0")
 app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
@@ -94,9 +94,9 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(409, "Email này đã có tài khoản, hãy đăng nhập")
     u = User(email=email, name=body.name.strip(), phone=body.phone.strip(), address=body.address.strip(),
-             password_hash=hash_pw(body.password), role="customer")
+             password_hash=hash_pw(body.password), role="admin" if email == admin_email() else "customer")
     db.add(u); db.commit()
-    return dict(token=make_token(u), user=user_out(u))
+    return dict(token=make_token(u, db), user=user_out(u))
 
 
 @app.post("/api/auth/login")
@@ -104,7 +104,7 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     u = db.query(User).filter(User.email == body.email.strip().lower()).first()
     if u is None or not check_pw(body.password, u.password_hash):
         raise HTTPException(401, "Sai email hoặc mật khẩu")
-    return dict(token=make_token(u), user=user_out(u))
+    return dict(token=make_token(u, db), user=user_out(u))
 
 
 @app.get("/api/auth/me")

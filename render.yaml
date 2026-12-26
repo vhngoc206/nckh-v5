@@ -13,5 +13,3 @@ services:
         generateValue: true
       - key: ADMIN_EMAIL         # email tài khoản quản trị
         sync: false
-      - key: ADMIN_PASSWORD      # mật khẩu quản trị (bạn tự đặt trên Render)
-        sync: false
