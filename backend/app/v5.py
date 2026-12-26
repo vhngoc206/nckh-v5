@@ -19,7 +19,13 @@ def model() -> dict | None:
     if not os.path.exists(DATA_PATH):
         return None
     with open(DATA_PATH, encoding="utf-8") as f:
-        return json.load(f)
+        m = json.load(f)
+    from .catalog import build_index
+    idx = build_index(m["products"])
+    for p in m["products"]:                 # giá niêm yết minh họa theo mặt hàng (FRN chỉ có tỉ lệ giá δ)
+        p["display"] = idx[p["id"]]; p["base_price"] = p["display"]["price"]
+    m["best_sellers"] = [p["id"] for p in sorted(m["products"], key=lambda p: -(p["stats"]["sales_90d"] or 0))[:12]]
+    return m
 
 
 def categories() -> dict[int, dict]:
@@ -28,7 +34,8 @@ def categories() -> dict[int, dict]:
 
 
 def cat_label(c: int) -> str:
-    return f"Nhóm hàng {c}"
+    from .catalog import CATEGORIES
+    return f"Nhóm {c} · {CATEGORIES[c][0]}" if c in CATEGORIES else f"Nhóm hàng {c}"
 
 
 def km_quantile(times_obs, times_cen, q):
@@ -78,26 +85,32 @@ def price_of(base: int, ratio: float) -> int:
 
 
 def to_ui(p: dict, state, rating: tuple[float, int] | None = None) -> dict:
-    """Ghép dữ liệu thật FRN-50K + khuyến nghị V5 + trạng thái bán trên web thành Product của giao diện."""
-    cat = categories()[p["category"]]; st = p["stats"]; v5 = p["v5"]
+    """Ghép dữ liệu thật FRN-50K + khuyến nghị V5 + trạng thái bán trên web thành Product của giao diện.
+    Phần khách hàng thấy: tên, ảnh, quy cách minh họa (catalog.py); phần quản trị: mã FRN gốc và số liệu model."""
+    cat = categories()[p["category"]]; st = p["stats"]; v5 = p["v5"]; d = p["display"]
     ratio = state.current_ratio if state else (st["last_discount"] or 1.0)
     stock = state.stock if state else int(round(v5["Q"]))
-    badge = "Giảm giá" if ratio < 0.995 else ("Hết hàng thường xuyên" if st["stockout_days"] >= 30 else None)
+    sold = int(round(st["sales_90d"] or 0))
+    if ratio <= 0.95:
+        badge = f"-{round((1 - ratio) * 100)}%"
+    elif p["id"] in model()["best_sellers"]:
+        badge = "Bán chạy"
+    elif 0 < stock <= 3:
+        badge = "Sắp hết"
+    else:
+        badge = None
     return dict(
-        id=p["id"], name=f"{cat_label(p['category'])} · SP {p['product_id']} · CH {p['store_id']}",
-        category=cat_label(p["category"]), image=f"/api/img/{p['id']}.svg",
+        id=p["id"], name=d["name"], category=d["category"], image=d["image"], unit=d["unit"], icon=d["icon"],
         base=p["base_price"], current=price_of(p["base_price"], ratio), stock=stock,
         status="Đang bán" if (state is None or state.active) else "Tạm ẩn",
-        description=(f"Chuỗi thật trong FreshRetailNet-50K: thành phố {p['city_id']}, cửa hàng {p['store_id']}, "
-                     f"mã sản phẩm {p['product_id']}. 97 ngày (28/03–02/07/2024) bán {st['sales_90d']:.0f} đơn vị, "
-                     f"hết hàng {st['stockout_days']} ngày; model V5 ước tính cầu bị mất ≈ {st['lost_demand_90d']:.0f} đơn vị."),
-        specs=[dict(label="Nguồn dữ liệu", value="FreshRetailNet-50K (dữ liệu bán thật)"),
-               dict(label="Cửa hàng", value=f"Thành phố {p['city_id']} · cửa hàng {p['store_id']}"),
-               dict(label="Bán 97 ngày", value=f"{st['sales_90d']:.0f} đơn vị"),
-               dict(label="Ngày hết hàng", value=f"{st['stockout_days']} ngày"),
-               dict(label="Độ co giãn γ (nhóm)", value=f"{cat['gamma']:.2f} [{cat['gamma_CI'][0]:.2f}; {cat['gamma_CI'][1]:.2f}]")],
+        description=(f"{d['name']} tươi, nhập mới mỗi sáng và đóng gói ngay tại cửa hàng. "
+                     f"Quy cách {d['unit'].lower()}. Bảo quản: {d['storage'].lower()}; ngon nhất trong {d['shelf_days']} ngày."),
+        specs=[dict(label="Quy cách", value=d["unit"]), dict(label="Ngành hàng", value=d["category"]),
+               dict(label="Bảo quản", value=d["storage"]), dict(label="Dùng ngon nhất", value=f"Trong {d['shelf_days']} ngày"),
+               dict(label="Đã bán", value=f"{sold:,}".replace(",", "."))],
         rating=rating[0] if rating else None, reviewCount=rating[1] if rating else 0, badge=badge,
-        ratio=round(ratio, 3), sales90=st["sales_90d"], stockoutDays=st["stockout_days"],
+        ratio=round(ratio, 3), sales90=st["sales_90d"], stockoutDays=st["stockout_days"], sold=sold,
+        frn=dict(category=p["category"], label=f"FRN nhóm {p['category']} · CH {p['store_id']} · SP {p['product_id']}"),
         v5=dict(v5, A_d=cat["A_d"], gamma=cat["gamma"], gamma_CI=cat["gamma_CI"], certified=cat["certified"],
                 price=price_of(p["base_price"], v5["delta"])),
     )

@@ -32,6 +32,10 @@ export interface Product {
   rating?: number
   reviewCount?: number
   badge?: string | null
+  unit?: string            // quy cách, ví dụ 'Túi 500g'
+  icon?: string
+  sold?: number            // lượng đã bán (dữ liệu thật FRN-50K)
+  frn?: { category: number; label: string }
   ratio?: number           // δ đang áp dụng
   sales90?: number
   stockoutDays?: number

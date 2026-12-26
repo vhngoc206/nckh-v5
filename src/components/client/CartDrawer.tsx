@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { X, Trash2, ShoppingBag, ArrowRight, Check } from 'lucide-react'
 import type { CartItem } from '../../types'
 import { money, vouchers } from '../../data/mockData'
+import { FREE_SHIP, SHIP_FEE } from '../../data/mockData'
 
 interface CartDrawerProps {
   isOpen: boolean
@@ -36,7 +37,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   }
 
-  const shippingFee = subtotal >= 1000000 || appliedVoucher?.code === 'FREESHIP' ? 0 : 35000
+  const shippingFee = subtotal >= FREE_SHIP || appliedVoucher?.code === 'FREESHIP' ? 0 : SHIP_FEE
   const total = Math.max(0, subtotal - discount + shippingFee)
 
   const handleApplyVoucher = () => {
@@ -45,7 +46,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     if (found) {
       setAppliedVoucher(found)
     } else {
-      setVoucherError('Mã ưu đãi không hợp lệ. Thử mã: NCKH2026, FREESHIP')
+      setVoucherError('Mã ưu đãi không hợp lệ. Thử mã: TUOINGON, FREESHIP')
     }
   }
 
@@ -120,7 +121,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <div className="voucher-row">
                 <input
                   type="text"
-                  placeholder="Mã voucher (NCKH2026)"
+                  placeholder="Mã ưu đãi (TUOINGON)"
                   className="voucher-input"
                   value={voucherCode}
                   onChange={(e) => setVoucherCode(e.target.value)}

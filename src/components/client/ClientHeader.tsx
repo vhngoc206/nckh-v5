@@ -1,17 +1,5 @@
 import React, { useState } from 'react'
-import {
-  ShoppingBag,
-  Search,
-  Heart,
-  ShoppingCart,
-  User,
-  LayoutDashboard,
-  Menu,
-  X,
-  Sparkles,
-  LogOut,
-  Package,
-} from 'lucide-react'
+import { Heart, LogOut, Package, Search, ShoppingCart, Truck, User, LayoutDashboard, Leaf } from 'lucide-react'
 import type { ClientPage, UserProfile } from '../../types'
 
 interface ClientHeaderProps {
@@ -30,6 +18,13 @@ interface ClientHeaderProps {
   setSearchQuery: (query: string) => void
 }
 
+const NAV: { id: ClientPage; label: string }[] = [
+  { id: 'home', label: 'Trang chủ' },
+  { id: 'catalog', label: 'Tất cả sản phẩm' },
+  { id: 'recommended', label: 'Ưu đãi hôm nay' },
+  { id: 'bestsellers', label: 'Bán chạy' },
+]
+
 export const ClientHeader: React.FC<ClientHeaderProps> = ({
   currentPage,
   setCurrentPage,
@@ -45,276 +40,121 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
   searchQuery,
   setSearchQuery,
 }) => {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  const search = (q: string) => {
+    setSearchQuery(q)
+    if (currentPage !== 'catalog') setCurrentPage('catalog')
+  }
 
   return (
-    <>
-      {/* Top bar announcement */}
-      <div className="client-top-announce">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Sparkles size={14} color="#f4c842" />
-          <span className="announce-text">ShopMart × Model V5 — dữ liệu bán thật FreshRetailNet-50K (NCKH)</span>
+    <header className="sm-header">
+      <div className="sm-topbar">
+        <div className="sm-container sm-topbar-inner">
+          <span>
+            <Truck size={14} /> Giao nhanh trong 2 giờ · Miễn phí giao hàng cho đơn từ 300.000₫
+          </span>
+          <span className="sm-topbar-right">Mở cửa 7:00 – 21:00 mỗi ngày</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <span className="announce-hotline">Hotline: 1800 1234</span>
-          <button
-            onClick={onSwitchToAdmin}
-            className="admin-mode-pill"
-            title="Trang quản trị (cần tài khoản quản trị)"
-          >
-            <LayoutDashboard size={13} /> <span className="admin-pill-text">Quản trị</span>
+      </div>
+
+      <div className="sm-container sm-header-main">
+        <button className="sm-logo" onClick={() => setCurrentPage('home')} aria-label="Về trang chủ">
+          <span className="sm-logo-mark">
+            <Leaf size={20} />
+          </span>
+          <span className="sm-logo-text">
+            ShopMart<small>Tươi ngon mỗi ngày</small>
+          </span>
+        </button>
+
+        <label className="sm-search">
+          <Search size={18} />
+          <input
+            value={searchQuery}
+            onChange={(e) => search(e.target.value)}
+            placeholder="Tìm rau, trái cây, thịt cá…"
+            aria-label="Tìm sản phẩm"
+          />
+        </label>
+
+        <div className="sm-actions">
+          {user ? (
+            <div className="sm-account">
+              <button className="sm-icon-btn sm-account-btn" onClick={() => setMenuOpen((v) => !v)}>
+                <User size={20} />
+                <span className="sm-account-label">
+                  <small>Xin chào</small>
+                  {user.name.split(' ').pop()}
+                </span>
+              </button>
+              {menuOpen && (
+                <div className="sm-account-menu" onMouseLeave={() => setMenuOpen(false)}>
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false)
+                      openOrders()
+                    }}
+                  >
+                    <Package size={16} /> Đơn hàng của tôi
+                  </button>
+                  {user.role === 'admin' && (
+                    <button
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onSwitchToAdmin()
+                      }}
+                    >
+                      <LayoutDashboard size={16} /> Trang quản trị
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false)
+                      logout()
+                    }}
+                  >
+                    <LogOut size={16} /> Đăng xuất
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <button className="sm-icon-btn sm-account-btn" onClick={openAuth}>
+              <User size={20} />
+              <span className="sm-account-label">
+                <small>Tài khoản</small>Đăng nhập
+              </span>
+            </button>
+          )}
+          <button className="sm-icon-btn" onClick={openWishlist} aria-label="Yêu thích">
+            <Heart size={20} />
+            {wishlistCount > 0 && <i className="sm-count">{wishlistCount}</i>}
+          </button>
+          <button className="sm-cart-btn" onClick={openCart} aria-label="Giỏ hàng">
+            <ShoppingCart size={20} />
+            <span className="sm-cart-label">Giỏ hàng</span>
+            {cartCount > 0 && <i className="sm-count">{cartCount}</i>}
           </button>
         </div>
       </div>
 
-      {/* Main Header */}
-      <header className="client-header">
-        <div className="client-nav-container">
-          {/* Brand Logo */}
-          <button className="client-brand" onClick={() => setCurrentPage('home')}>
-            <span className="client-brand-mark">
-              <ShoppingBag size={20} />
-            </span>
-            <div>
-              <div className="client-brand-title">
-                Shop<span>Mart</span>
-              </div>
-              <small className="client-brand-sub">STUDIO LIVING</small>
-            </div>
-          </button>
-
-          {/* Navigation Links */}
-          <nav className="client-nav-links">
+      <nav className="sm-nav">
+        <div className="sm-container sm-nav-inner">
+          {NAV.map((n) => (
             <button
-              className={`client-nav-link ${currentPage === 'home' ? 'active' : ''}`}
-              onClick={() => setCurrentPage('home')}
-            >
-              Trang chủ
-            </button>
-            <button
-              className={`client-nav-link ${currentPage === 'catalog' ? 'active' : ''}`}
-              onClick={() => setCurrentPage('catalog')}
-            >
-              Cửa hàng
-            </button>
-            <button
-              className={`client-nav-link ${currentPage === 'bestsellers' ? 'active' : ''}`}
-              onClick={() => setCurrentPage('bestsellers')}
-            >
-              Bán chạy
-            </button>
-            <button
-              className={`client-nav-link ${currentPage === 'recommended' ? 'active' : ''}`}
-              onClick={() => setCurrentPage('recommended')}
-            >
-              Gợi ý NCKH <span className="nav-badge-ai">AI</span>
-            </button>
-          </nav>
-
-          {/* Search Box */}
-          <div className="client-search-wrap">
-            <input
-              type="text"
-              placeholder="Tìm sản phẩm, nội thất..."
-              className="client-search-box"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value)
-                if (currentPage !== 'catalog') setCurrentPage('catalog')
+              key={n.id}
+              className={currentPage === n.id ? 'active' : ''}
+              onClick={() => {
+                if (n.id === 'catalog') setSearchQuery('')
+                setCurrentPage(n.id)
               }}
-            />
-            <Search size={16} className="client-search-icon" />
-          </div>
-
-          {/* Action Icons */}
-          <div className="client-actions">
-            {/* Wishlist */}
-            <button
-              className="client-action-btn"
-              onClick={openWishlist}
-              title="Danh sách yêu thích"
             >
-              <Heart size={18} />
-              {wishlistCount > 0 && (
-                <span className="client-badge-counter">{wishlistCount}</span>
-              )}
+              {n.label}
             </button>
-
-            {/* Cart */}
-            <button
-              className="client-action-btn"
-              onClick={openCart}
-              title="Giỏ hàng của bạn"
-            >
-              <ShoppingCart size={18} />
-              {cartCount > 0 && (
-                <span className="client-badge-counter">{cartCount}</span>
-              )}
-            </button>
-
-            {/* User Account */}
-            {user ? (
-              <div style={{ position: 'relative' }}>
-                <button
-                  className="client-user-btn"
-                  onClick={() => setUserMenuOpen(!userMenuOpen)}
-                >
-                  <span className="user-avatar-circle">
-                    {user.name.charAt(0).toUpperCase()}
-                  </span>
-                  <span className="user-btn-label">{user.name.split(' ').pop()}</span>
-                </button>
-                {userMenuOpen && (
-                  <div
-                    className="popover"
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: '42px',
-                      width: '210px',
-                      padding: '12px',
-                    }}
-                  >
-                    <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--ink)' }}>
-                      {user.name}
-                    </div>
-                    <small style={{ color: '#888', display: 'block', marginBottom: '8px' }}>
-                      {user.email}
-                    </small>
-                    <hr style={{ border: 0, borderTop: '1px solid #eee', margin: '6px 0' }} />
-                    <button
-                      onClick={() => {
-                        openOrders()
-                        setUserMenuOpen(false)
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        width: '100%',
-                        padding: '8px 0',
-                        border: 0,
-                        background: 'none',
-                        cursor: 'pointer',
-                        fontSize: '12.5px',
-                        color: '#333',
-                      }}
-                    >
-                      <Package size={14} /> Đơn hàng của tôi
-                    </button>
-                    <button
-                      onClick={() => {
-                        logout()
-                        setUserMenuOpen(false)
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        width: '100%',
-                        padding: '8px 0',
-                        border: 0,
-                        background: 'none',
-                        cursor: 'pointer',
-                        fontSize: '12.5px',
-                        color: '#c24b38',
-                      }}
-                    >
-                      <LogOut size={14} /> Đăng xuất
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <button className="client-user-btn" onClick={openAuth}>
-                <User size={16} />
-                <span className="user-btn-label">Đăng nhập</span>
-              </button>
-            )}
-
-            {/* Mobile Hamburger */}
-            <button
-              className="client-hamburger"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            >
-              {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
-            </button>
-          </div>
+          ))}
         </div>
-
-        {/* Mobile menu dropdown */}
-        {mobileMenuOpen && (
-          <div
-            style={{
-              padding: '16px 24px',
-              background: '#fff',
-              borderTop: '1px solid #eee',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-            }}
-          >
-            <input
-              type="text"
-              placeholder="Tìm sản phẩm..."
-              className="client-search-box"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value)
-                setCurrentPage('catalog')
-              }}
-              style={{ width: '100%' }}
-            />
-            <button
-              className="client-nav-link"
-              onClick={() => {
-                setCurrentPage('home')
-                setMobileMenuOpen(false)
-              }}
-            >
-              Trang chủ
-            </button>
-            <button
-              className="client-nav-link"
-              onClick={() => {
-                setCurrentPage('catalog')
-                setMobileMenuOpen(false)
-              }}
-            >
-              Cửa hàng
-            </button>
-            <button
-              className="client-nav-link"
-              onClick={() => {
-                setCurrentPage('bestsellers')
-                setMobileMenuOpen(false)
-              }}
-            >
-              Bán chạy
-            </button>
-            <button
-              className="client-nav-link"
-              onClick={() => {
-                setCurrentPage('recommended')
-                setMobileMenuOpen(false)
-              }}
-            >
-              Gợi ý NCKH
-            </button>
-            <button
-              onClick={() => {
-                onSwitchToAdmin()
-                setMobileMenuOpen(false)
-              }}
-              className="admin-mode-pill"
-              style={{ width: 'fit-content', marginTop: '6px' }}
-            >
-              <LayoutDashboard size={13} /> Vào trang Quản trị Admin
-            </button>
-          </div>
-        )}
-      </header>
-    </>
+      </nav>
+    </header>
   )
 }

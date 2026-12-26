@@ -20,7 +20,9 @@ app = FastAPI(title="ShopMart × Model V5", version="1.0")
 app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
                    allow_methods=["*"], allow_headers=["*"])
 
-VOUCHERS = {"NCKH2026": (15, 500000), "FREESHIP": (0, 35000), "WELCOME10": (10, 200000)}
+VOUCHERS = {"TUOINGON": (10, 50000), "FREESHIP": (0, 25000), "CHAOBAN": (15, 40000)}
+FREE_SHIP = 300_000
+SHIP_FEE = 25_000
 STATUSES = ["Chờ xác nhận", "Đang giao", "Đã hoàn thành", "Đã hủy"]
 
 
@@ -227,14 +229,14 @@ def place_order(body: OrderIn, u: User = Depends(current_user), db: Session = De
         if not s.active:
             raise HTTPException(409, "Sản phẩm đang tạm ẩn")
         if s.stock < it.quantity:
-            raise HTTPException(409, f"{v5.cat_label(p['category'])} · SP {p['product_id']} chỉ còn {s.stock}")
+            raise HTTPException(409, f"{p['display']['name']} chỉ còn {s.stock} sản phẩm")
         s.stock -= it.quantity; s.updated_at = now()
         ui = v5.to_ui(p, s, rt.get(p["id"])); subtotal += ui["current"]*it.quantity
-        items.append(dict(product={k: ui[k] for k in ("id", "name", "category", "image", "base", "current", "stock", "status")},
+        items.append(dict(product={k: ui[k] for k in ("id", "name", "category", "image", "unit", "base", "current", "stock", "status")},
                           quantity=it.quantity))
     pct, cap = VOUCHERS.get((body.voucher or "").upper(), (0, 0))
     discount = min(cap, subtotal*pct/100) if pct else 0
-    ship = 0 if subtotal >= 1_000_000 or (body.voucher or "").upper() == "FREESHIP" else 35000
+    ship = 0 if subtotal >= FREE_SHIP or (body.voucher or "").upper() == "FREESHIP" else SHIP_FEE
     code = "SM-" + "".join(random.choices(string.digits, k=6))
     while db.query(Order).filter(Order.code == code).first():
         code = "SM-" + "".join(random.choices(string.digits, k=6))
@@ -327,7 +329,7 @@ def price_history(_: User = Depends(admin_user), db: Session = Depends(get_db)):
     for c in db.query(PriceChange).order_by(PriceChange.id.desc()).limit(300):
         p = P.get(c.product_id)
         if p:
-            out.append(dict(id=c.id, productId=c.product_id, name=f"{v5.cat_label(p['category'])} · SP {p['product_id']}",
+            out.append(dict(id=c.id, productId=c.product_id, name=p["display"]["name"],
                             oldPrice=v5.price_of(p["base_price"], c.old_ratio), newPrice=v5.price_of(p["base_price"], c.new_ratio),
                             oldRatio=c.old_ratio, newRatio=c.new_ratio, oldStock=c.old_stock, newStock=c.new_stock,
                             source=c.source, at=c.created_at.strftime("%d/%m/%Y %H:%M")))

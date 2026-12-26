@@ -1,17 +1,8 @@
-import React from 'react'
-import {
-  ArrowRight,
-  Sparkles,
-  ShieldCheck,
-  Truck,
-  RotateCcw,
-  Headphones,
-  Flame,
-  CheckCircle2,
-} from 'lucide-react'
-import type { Product, ClientPage } from '../../types'
+import React, { useMemo, useState } from 'react'
+import { ArrowRight, BadgePercent, Clock3, Copy, RefreshCcw, ShieldCheck, Truck, Wallet } from 'lucide-react'
+import type { ClientPage, Product } from '../../types'
 import { ProductCard } from './ProductCard'
-import { categoriesOf, money } from '../../data/mockData'
+import { categoriesOf } from '../../data/mockData'
 
 interface StoreHomeProps {
   products: Product[]
@@ -24,9 +15,14 @@ interface StoreHomeProps {
   setCurrentPage: (page: ClientPage) => void
 }
 
+const CODES = [
+  { code: 'CHAOBAN', text: 'Giảm 15% đơn đầu tiên', note: 'Tối đa 40.000₫' },
+  { code: 'TUOINGON', text: 'Giảm 10% mọi đơn', note: 'Tối đa 50.000₫' },
+  { code: 'FREESHIP', text: 'Miễn phí giao hàng', note: 'Áp dụng toàn bộ đơn' },
+]
+
 export const StoreHome: React.FC<StoreHomeProps> = ({
   products,
-  selectedCategory,
   setSelectedCategory,
   onQuickView,
   onAddToCart,
@@ -34,246 +30,175 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
   onToggleWishlist,
   setCurrentPage,
 }) => {
-  // AI Recommended products
-  const discounted = [...products]
-    .filter((p) => p.v5 && p.v5.certified && p.v5.delta < 1)
-    .sort((a, b) => a.v5!.delta - b.v5!.delta || (b.sales90 ?? 0) - (a.sales90 ?? 0))
-  const aiRecommended = (discounted.length ? discounted : products).slice(0, 3)
+  const [copied, setCopied] = useState('')
+  const live = products.filter((p) => p.status !== 'Tạm ẩn')
+  const cats = useMemo(
+    () =>
+      categoriesOf(live).map((name) => {
+        const items = live.filter((p) => p.category === name)
+        return { name, count: items.length, image: items[0]?.image, icon: items[0]?.icon }
+      }),
+    [live]
+  )
+  const deals = [...live].filter((p) => p.current < p.base).sort((a, b) => a.current / a.base - b.current / b.base)
+  const best = [...live].sort((a, b) => (b.sold ?? 0) - (a.sold ?? 0))
+  const pick = (name: string) => live.find((p) => p.name === name)?.image
+  const hero = [pick('Dâu tây') ?? best[0]?.image, pick('Bông cải xanh') ?? best[1]?.image, pick('Cá hồi phi lê') ?? best[2]?.image]
 
-  // Bestsellers
-  const bestsellers = [...products]
-    .filter((p) => p.stock > 0)
-    .sort((a, b) => (b.sales90 ?? 0) - (a.sales90 ?? 0))
-    .slice(0, 4)
-
-  // Filtered products for main catalog grid
-  const filteredProducts =
-    selectedCategory === 'Tất cả'
-      ? products
-      : products.filter((p) => p.category === selectedCategory)
+  const openCategory = (name: string) => {
+    setSelectedCategory(name)
+    setCurrentPage('catalog')
+  }
+  const copy = (code: string) => {
+    navigator.clipboard?.writeText(code).catch(() => undefined)
+    setCopied(code)
+    setTimeout(() => setCopied(''), 1600)
+  }
+  const grid = (list: Product[]) => (
+    <div className="sm-grid">
+      {list.map((p) => (
+        <ProductCard
+          key={p.id}
+          product={p}
+          onQuickView={onQuickView}
+          onAddToCart={onAddToCart}
+          isWishlisted={wishlistIds.includes(p.id)}
+          onToggleWishlist={onToggleWishlist}
+        />
+      ))}
+    </div>
+  )
 
   return (
-    <div>
-      {/* Hero Section */}
-      <section className="client-hero">
-        <div className="client-hero-content">
-          <span className="hero-tag">
-            <Sparkles size={14} /> HÀNG TƯƠI · ĐỊNH GIÁ BẰNG MODEL V5
-          </span>
-          <h1 className="client-hero-title">
-            Hàng tươi mỗi ngày, <em>giá vừa</em> đúng lúc.
+    <div className="sm-home">
+      <section className="sm-hero">
+        <div className="sm-hero-copy">
+          <span className="sm-eyebrow">Đi chợ online · giao tận nhà</span>
+          <h1>
+            Rau củ, thịt cá
+            <br />
+            <em>tươi mới mỗi sáng</em>
           </h1>
-          <p className="client-hero-desc">
-            Sản phẩm là các chuỗi bán thật trong bộ dữ liệu FreshRetailNet-50K. Giá và lượng
-            nhập mỗi ngày do model V5 của nhóm NCKH khuyến nghị: khôi phục cầu bị che khi hết
-            hàng, ước lượng độ co giãn và chỉ giảm giá khi đã được chứng nhận an toàn.
-          </p>
-          <div className="hero-actions">
-            <button
-              className="button button-primary"
-              style={{ padding: '0 24px', height: '44px', fontSize: '14px' }}
-              onClick={() => setCurrentPage('catalog')}
-            >
-              Khám phá cửa hàng <ArrowRight size={16} />
+          <p>Hàng nhập về trong ngày, đóng gói sạch sẽ và giao đến bạn trong 2 giờ. Không tươi, hoàn tiền.</p>
+          <div className="sm-hero-cta">
+            <button className="sm-btn sm-btn-primary" onClick={() => setCurrentPage('catalog')}>
+              Mua sắm ngay <ArrowRight size={18} />
             </button>
-            <button
-              className="button button-outline"
-              style={{ padding: '0 20px', height: '44px', fontSize: '14px' }}
-              onClick={() => setCurrentPage('recommended')}
-            >
-              <Sparkles size={15} color="#c58b45" /> Gợi ý AI hôm nay
+            <button className="sm-btn sm-btn-ghost" onClick={() => setCurrentPage('recommended')}>
+              <BadgePercent size={18} /> Xem ưu đãi
             </button>
           </div>
+          <ul className="sm-hero-points">
+            <li>
+              <Clock3 size={16} /> Giao trong 2 giờ
+            </li>
+            <li>
+              <RefreshCcw size={16} /> Đổi trả 24 giờ
+            </li>
+          </ul>
         </div>
-        <div className="client-hero-bg">
-          <div className="hero-nckh-badge">
-            <Sparkles size={22} color="#174b35" />
-            <div>
-              <b>Model V5 · FRN-50K</b>
-              <small>Giá + lượng đặt hàng hàng tươi</small>
-            </div>
+        <div className="sm-hero-art" aria-hidden>
+          <div className="sm-blob sm-blob-a">{hero[0] && <img src={hero[0]} alt="" />}</div>
+          <div className="sm-blob sm-blob-b">{hero[1] && <img src={hero[1]} alt="" />}</div>
+          <div className="sm-blob sm-blob-c">{hero[2] && <img src={hero[2]} alt="" />}</div>
+          <div className="sm-hero-sticker">
+            <b>-15%</b>
+            <span>đơn đầu tiên</span>
           </div>
         </div>
       </section>
 
-      {/* Trust Badges */}
-      <section className="client-features-bar">
-        <div className="feature-box">
-          <div className="feature-icon-wrap">
-            <Truck size={22} />
-          </div>
-          <div className="feature-info">
-            <b>Giao hàng toàn quốc</b>
-            <small>Miễn phí đơn từ 1.000.000₫</small>
-          </div>
+      <section className="sm-section">
+        <div className="sm-section-head">
+          <h2>Danh mục</h2>
+          <button onClick={() => setCurrentPage('catalog')}>
+            Xem tất cả <ArrowRight size={16} />
+          </button>
         </div>
-        <div className="feature-box">
-          <div className="feature-icon-wrap">
-            <ShieldCheck size={22} />
-          </div>
-          <div className="feature-info">
-            <b>Dữ liệu thật</b>
-            <small>Dữ liệu bán thật, không dựng mẫu</small>
-          </div>
-        </div>
-        <div className="feature-box">
-          <div className="feature-icon-wrap">
-            <RotateCcw size={22} />
-          </div>
-          <div className="feature-info">
-            <b>Tươi trong ngày</b>
-            <small>Đặt hàng theo PN-KM, hạn chế tồn dư</small>
-          </div>
-        </div>
-        <div className="feature-box">
-          <div className="feature-icon-wrap">
-            <Headphones size={22} />
-          </div>
-          <div className="feature-info">
-            <b>Hỗ trợ 24/7</b>
-            <small>Đội ngũ chuyên viên tư vấn tận tâm</small>
-          </div>
-        </div>
-      </section>
-
-      {/* AI Recommendation Engine Block */}
-      <section className="ai-recommend-container">
-        <span className="ai-badge-header">
-          <Sparkles size={14} /> MODEL V5 · ĐỀ XUẤT GIÁ
-        </span>
-        <h2 className="ai-header-title">Đang có giá tốt theo model V5</h2>
-        <p className="ai-header-sub">
-          Những sản phẩm mà model V5 đang khuyến nghị giảm giá: nhóm hàng có độ co giãn
-          đủ lớn và đã qua chứng nhận an toàn trên mô phỏng.
-        </p>
-
-        <div className="ai-cards-grid">
-          {aiRecommended.map((p, idx) => (
-            <div
-              key={p.id}
-              className="ai-card-item"
-              onClick={() => onQuickView(p)}
-            >
-              <img src={p.image} alt={p.name} />
-              <div className="ai-card-info">
-                <span className="ai-card-reason">
-                  <CheckCircle2 size={12} style={{ display: 'inline', marginRight: '4px' }} />
-                  {p.v5
-                    ? p.v5.delta < 1
-                      ? `V5 đề xuất giảm còn ${Math.round(p.v5.delta * 100)}% giá · γ = ${p.v5.gamma.toFixed(2)}`
-                      : `V5 giữ giá niêm yết · γ = ${p.v5.gamma.toFixed(2)}`
-                    : `Gợi ý #${idx + 1}`}
-                </span>
-                <b>{p.name}</b>
-                <div className="ai-card-price-row">
-                  <span className="ai-card-price">{money(p.current)}</span>
-                  <span
-                    style={{
-                      fontSize: '11px',
-                      color: '#286747',
-                      background: '#e4f1e1',
-                      padding: '2px 6px',
-                      borderRadius: '4px',
-                      fontWeight: 600,
-                    }}
-                  >
-                    Xem chi tiết →
-                  </span>
-                </div>
-              </div>
-            </div>
+        <div className="sm-cats">
+          {cats.map((c) => (
+            <button key={c.name} className="sm-cat" onClick={() => openCategory(c.name)}>
+              <span className="sm-cat-img">{c.image && <img src={c.image} alt="" loading="lazy" />}</span>
+              <b>{c.name}</b>
+              <small>{c.count} sản phẩm</small>
+            </button>
           ))}
         </div>
       </section>
 
-      {/* Bestsellers Section */}
-      <section style={{ marginBottom: '44px' }}>
-        <div className="client-section-heading">
-          <div>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                fontSize: '11px',
-                fontWeight: 700,
-                color: '#bd5338',
-                letterSpacing: '1px',
-              }}
-            >
-              <Flame size={14} /> XU HƯỚNG MUA SẮM
+      {deals.length > 0 && (
+        <section className="sm-section sm-deals">
+          <div className="sm-section-head">
+            <h2>
+              <BadgePercent size={24} /> Ưu đãi hôm nay
+            </h2>
+            <button onClick={() => setCurrentPage('recommended')}>
+              Xem tất cả <ArrowRight size={16} />
+            </button>
+          </div>
+          {grid(deals.slice(0, 5))}
+        </section>
+      )}
+
+      <section className="sm-codes">
+        {CODES.map((c) => (
+          <button key={c.code} className="sm-code" onClick={() => copy(c.code)}>
+            <span className="sm-code-left">
+              <b>{c.text}</b>
+              <small>{c.note}</small>
             </span>
-            <h2>Bán chạy nhất (97 ngày dữ liệu thật)</h2>
-            <p>Xếp theo lượng bán thật trong FreshRetailNet-50K.</p>
-          </div>
-          <button
-            className="link-button"
-            onClick={() => setCurrentPage('bestsellers')}
-          >
-            Xem tất cả bán chạy <ArrowRight size={14} />
+            <span className="sm-code-right">
+              <code>{c.code}</code>
+              <small>
+                <Copy size={12} /> {copied === c.code ? 'Đã sao chép' : 'Sao chép'}
+              </small>
+            </span>
           </button>
-        </div>
-
-        <div className="client-product-grid">
-          {bestsellers.map((p) => (
-            <ProductCard
-              key={p.id}
-              product={p}
-              onQuickView={onQuickView}
-              onAddToCart={onAddToCart}
-              isWishlisted={wishlistIds.includes(p.id)}
-              onToggleWishlist={onToggleWishlist}
-            />
-          ))}
-        </div>
+        ))}
       </section>
 
-      {/* Main Catalog with Category Filter */}
-      <section>
-        <div className="client-section-heading">
-          <div>
-            <h2>Tất cả sản phẩm</h2>
-            <p>Mỗi sản phẩm là một chuỗi cửa hàng × mã hàng thật, nhóm theo danh mục đã ẩn danh.</p>
-          </div>
-          <button
-            className="link-button"
-            onClick={() => setCurrentPage('catalog')}
-          >
-            Mở bộ lọc nâng cao <ArrowRight size={14} />
+      <section className="sm-section">
+        <div className="sm-section-head">
+          <h2>Bán chạy nhất</h2>
+          <button onClick={() => setCurrentPage('bestsellers')}>
+            Xem tất cả <ArrowRight size={16} />
           </button>
         </div>
+        {grid(best.slice(0, 10))}
+      </section>
 
-        {/* Category Pills */}
-        <div className="category-pills-bar">
-          <button
-            className={`category-pill-btn ${selectedCategory === 'Tất cả' ? 'active' : ''}`}
-            onClick={() => setSelectedCategory('Tất cả')}
-          >
-            Tất cả ({products.length})
-          </button>
-          {categoriesOf(products).map((cat) => (
-            <button
-              key={cat}
-              className={`category-pill-btn ${selectedCategory === cat ? 'active' : ''}`}
-              onClick={() => setSelectedCategory(cat)}
-            >
-              {cat} ({products.filter((p) => p.category === cat).length})
+      {cats.slice(0, 2).map((c) => (
+        <section className="sm-section" key={c.name}>
+          <div className="sm-section-head">
+            <h2>{c.name}</h2>
+            <button onClick={() => openCategory(c.name)}>
+              Xem thêm <ArrowRight size={16} />
             </button>
-          ))}
-        </div>
+          </div>
+          {grid(live.filter((p) => p.category === c.name).slice(0, 5))}
+        </section>
+      ))}
 
-        {/* Products Grid */}
-        <div className="client-product-grid">
-          {filteredProducts.map((p) => (
-            <ProductCard
-              key={p.id}
-              product={p}
-              onQuickView={onQuickView}
-              onAddToCart={onAddToCart}
-              isWishlisted={wishlistIds.includes(p.id)}
-              onToggleWishlist={onToggleWishlist}
-            />
-          ))}
+      <section className="sm-trust">
+        <div>
+          <Truck size={24} />
+          <b>Giao nhanh 2 giờ</b>
+          <small>Nội thành, từ 7h đến 21h</small>
+        </div>
+        <div>
+          <ShieldCheck size={24} />
+          <b>Tươi hoặc hoàn tiền</b>
+          <small>Đổi trả trong 24 giờ</small>
+        </div>
+        <div>
+          <Wallet size={24} />
+          <b>Thanh toán linh hoạt</b>
+          <small>COD, MoMo, VietQR</small>
+        </div>
+        <div>
+          <RefreshCcw size={24} />
+          <b>Nhập hàng mỗi sáng</b>
+          <small>Đủ hàng, ít tồn kho</small>
         </div>
       </section>
     </div>

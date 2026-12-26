@@ -143,9 +143,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               </div>
 
               <div className="modal-detail-sku">
-                Mã sản phẩm: <b>{product.id}</b> • Danh mục: <b>{product.category}</b> •{' '}
+                {product.unit && (
+                  <>
+                    Quy cách: <b>{product.unit}</b> •{' '}
+                  </>
+                )}
+                <b>{product.category}</b> •{' '}
                 <span style={{ color: product.stock > 0 ? '#286747' : '#c04b38' }}>
-                  {product.stock > 0 ? `Còn ${product.stock} trong kho` : 'Hết hàng'}
+                  {product.stock > 0 ? (product.stock <= 5 ? `Chỉ còn ${product.stock}` : 'Còn hàng') : 'Tạm hết hàng'}
                 </span>
               </div>
 
@@ -168,7 +173,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
               <p className="modal-detail-desc">
                 {product.description ??
-                  'Sản phẩm được thiết kế tinh tế với tiêu chuẩn chất lượng cao, đem lại sự tiện nghi và tính thẩm mỹ cao cho không gian của bạn.'}
+                  'Hàng tươi nhập mới mỗi sáng.'}
               </p>
 
               {/* Quantity Picker & Actions */}

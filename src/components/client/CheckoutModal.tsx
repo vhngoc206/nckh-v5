@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import type { CartItem, Order, UserProfile } from '../../types'
 import { money, vouchers } from '../../data/mockData'
+import { FREE_SHIP, SHIP_FEE } from '../../data/mockData'
 
 interface CheckoutModalProps {
   isOpen: boolean
@@ -43,7 +44,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   if (voucher && voucher.percent > 0) {
     discount = Math.min(voucher.maxDiscount, (subtotal * voucher.percent) / 100)
   }
-  const shippingFee = subtotal >= 1000000 || voucher?.code === 'FREESHIP' ? 0 : 35000
+  const shippingFee = subtotal >= FREE_SHIP || voucher?.code === 'FREESHIP' ? 0 : SHIP_FEE
   const totalAmount = Math.max(0, subtotal - discount + shippingFee)
 
   const handleSubmit = (e: React.FormEvent) => {

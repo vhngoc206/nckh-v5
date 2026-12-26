@@ -1,10 +1,13 @@
 // Hằng số dùng chung cho giao diện. Sản phẩm, đơn hàng, đánh giá nay lấy từ backend (dữ liệu thật FRN-50K + cơ sở dữ liệu).
 
 export const vouchers = [
-  { code: 'NCKH2026', percent: 15, maxDiscount: 500000, description: 'Giảm 15% tối đa 500.000₫ mừng báo cáo NCKH' },
-  { code: 'FREESHIP', percent: 0, maxDiscount: 35000, description: 'Miễn phí vận chuyển toàn quốc' },
-  { code: 'WELCOME10', percent: 10, maxDiscount: 200000, description: 'Giảm 10% cho đơn hàng đầu tiên' },
+  { code: 'TUOINGON', percent: 10, maxDiscount: 50000, description: 'Giảm 10% tối đa 50.000₫ cho đơn hàng tươi' },
+  { code: 'FREESHIP', percent: 0, maxDiscount: 25000, description: 'Miễn phí giao hàng' },
+  { code: 'CHAOBAN', percent: 15, maxDiscount: 40000, description: 'Giảm 15% tối đa 40.000₫ cho đơn đầu tiên' },
 ]
+
+export const FREE_SHIP = 300000
+export const SHIP_FEE = 25000
 
 export const money = (v: number) => `${Math.round(v).toLocaleString('vi-VN')}₫`
 

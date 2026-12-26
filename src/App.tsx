@@ -48,6 +48,7 @@ import {
 } from 'recharts'
 import './App.css'
 import './client.css'
+import './store.css'
 
 // Types & Mock Data
 import type {
@@ -386,7 +387,7 @@ function App() {
     const wishlistProducts = items.filter((p) => wishlist.includes(p.id))
 
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <div className="sm-app">
         {/* Client Header */}
         <ClientHeader
           currentPage={clientPage}
@@ -409,7 +410,7 @@ function App() {
         />
 
         {/* Client Main Body */}
-        <main className="client-main" style={{ flex: 1, width: '100%' }}>
+        <main className="sm-main sm-container">
           {loadError && (
             <div className="v5-alert" style={{ margin: '16px' }}>
               Không tải được dữ liệu cửa hàng: {loadError}
@@ -443,7 +444,7 @@ function App() {
 
           {clientPage === 'bestsellers' && (
             <StoreCatalog
-              products={items.filter((p) => p.badge === 'Bán chạy' || p.current < p.base || p.stock < 15)}
+              products={[...items].sort((a, b) => (b.sold ?? 0) - (a.sold ?? 0)).slice(0, 24)}
               searchQuery={clientSearchQuery}
               setSearchQuery={setClientSearchQuery}
               onQuickView={(p) => setDetailProduct(p)}
@@ -451,42 +452,26 @@ function App() {
               wishlistIds={wishlist}
               onToggleWishlist={handleToggleWishlist}
               initialCategory="Tất cả"
+              title="Bán chạy nhất"
+              subtitle="Những món được khách đặt nhiều nhất"
+              defaultSort="best"
             />
           )}
 
           {clientPage === 'recommended' && (
-            <div>
-              <div
-                style={{
-                  background: 'linear-gradient(135deg, #174b35 0%, #0d2e20 100%)',
-                  padding: '36px 38px',
-                  borderRadius: '14px',
-                  color: '#fff',
-                  marginBottom: '28px',
-                }}
-              >
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#cbe4d0', fontSize: '12px', fontWeight: 700, letterSpacing: '1px' }}>
-                  <Sparkles size={16} /> THUẬT TOÁN ĐỀ XUẤT NCKH
-                </div>
-                <h1 style={{ fontFamily: 'var(--serif)', fontSize: '36px', margin: '10px 0 8px' }}>
-                  Gợi ý Tối ưu dành cho bạn
-                </h1>
-                <p style={{ maxWidth: '640px', color: '#bcd0c1', fontSize: '14.5px', lineHeight: 1.6, margin: 0 }}>
-                  Danh sách sản phẩm được chọn lọc dựa trên mô hình định giá động (Dynamic Pricing) và độ phù hợp sở thích của người dùng trong hệ thống ShopMart.
-                </p>
-              </div>
-
-              <StoreCatalog
-                products={items}
-                searchQuery={clientSearchQuery}
-                setSearchQuery={setClientSearchQuery}
-                onQuickView={(p) => setDetailProduct(p)}
-                onAddToCart={(p) => handleAddToCart(p, 1)}
-                wishlistIds={wishlist}
-                onToggleWishlist={handleToggleWishlist}
-                initialCategory="Tất cả"
-              />
-            </div>
+            <StoreCatalog
+              products={items.filter((p) => p.current < p.base)}
+              searchQuery={clientSearchQuery}
+              setSearchQuery={setClientSearchQuery}
+              onQuickView={(p) => setDetailProduct(p)}
+              onAddToCart={(p) => handleAddToCart(p, 1)}
+              wishlistIds={wishlist}
+              onToggleWishlist={handleToggleWishlist}
+              initialCategory="Tất cả"
+              title="Ưu đãi hôm nay"
+              subtitle="Giá tốt cập nhật mỗi ngày, số lượng có hạn"
+              defaultSort="sale"
+            />
           )}
         </main>
 

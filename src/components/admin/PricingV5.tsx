@@ -141,7 +141,7 @@ export function PricingV5({
                             <span>
                               <b>{p.name}</b>
                               <small>
-                                Bán 97 ngày {p.sales90?.toFixed(0)} · hết hàng {p.stockoutDays} ngày
+                                {p.frn?.label} · bán {p.sales90?.toFixed(0)} · hết hàng {p.stockoutDays} ngày
                               </small>
                             </span>
                           </div>
@@ -180,7 +180,12 @@ export function PricingV5({
               </table>
             </div>
           </div>
-          {meta && <p className="v5-note">{meta.meta.price_note} Chi phí đơn vị k = {f2(meta.meta.k_cost)} × giá niêm yết.</p>}
+          {meta && (
+            <p className="v5-note">
+              {meta.meta.price_note} Tên, ảnh và ngành hàng trên cửa hàng là nhãn minh họa gán cho các chuỗi ẩn danh của
+              FRN-50K (mã gốc hiện dưới tên). Chi phí đơn vị k = {f2(meta.meta.k_cost)} × giá niêm yết.
+            </p>
+          )}
         </>
       )}
 
@@ -425,7 +430,7 @@ function ProductPanel({ p, onClose }: { p: Product; onClose: () => void }) {
           <div>
             <h2>{p.name}</h2>
             <p className="v5-muted">
-              {p.id} · γ nhóm = {f2(v.gamma)} [{f2(v.gamma_CI[0])}; {f2(v.gamma_CI[1])}] · A_d = [{f2(v.A_d[0])}; {f2(v.A_d[1])}]
+              {p.frn?.label} · γ nhóm = {f2(v.gamma)} [{f2(v.gamma_CI[0])}; {f2(v.gamma_CI[1])}] · A_d = [{f2(v.A_d[0])}; {f2(v.A_d[1])}]
             </p>
           </div>
           <button className="icon-button" onClick={onClose} aria-label="Đóng">

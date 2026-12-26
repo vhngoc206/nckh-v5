@@ -1,5 +1,5 @@
 import React from 'react'
-import { Heart, ShoppingBag, Eye, Star } from 'lucide-react'
+import { Heart, Plus } from 'lucide-react'
 import type { Product } from '../../types'
 import { money } from '../../data/mockData'
 
@@ -11,6 +11,8 @@ interface ProductCardProps {
   onToggleWishlist: (product: Product) => void
 }
 
+const sold = (n?: number) => (n ? (n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',')}k` : `${n}`) : '0')
+
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   onQuickView,
@@ -18,100 +20,36 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   isWishlisted,
   onToggleWishlist,
 }) => {
-  const discountPercent =
-    product.current < product.base
-      ? Math.round(((product.base - product.current) / product.base) * 100)
-      : 0
-
+  const out = product.stock <= 0
+  const badgeClass = product.badge?.startsWith('-') ? 'sale' : product.badge === 'Bán chạy' ? 'hot' : 'low'
   return (
-    <article className="client-product-card">
-      <div className="card-media-wrap" onClick={() => onQuickView(product)}>
+    <article className={`sm-card ${out ? 'is-out' : ''}`}>
+      <button className="sm-card-media" onClick={() => onQuickView(product)} aria-label={`Xem ${product.name}`}>
         <img src={product.image} alt={product.name} loading="lazy" />
-
-        {product.badge && (
-          <span
-            className={`card-badge-top ${
-              product.badge.includes('AI')
-                ? 'card-badge-ai'
-                : product.badge === 'Bán chạy'
-                ? 'card-badge-bestseller'
-                : ''
-            }`}
-          >
-            {product.badge}
-          </span>
-        )}
-
-        <button
-          className={`card-wishlist-btn ${isWishlisted ? 'active' : ''}`}
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggleWishlist(product)
-          }}
-          title={isWishlisted ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
-        >
-          <Heart size={16} fill={isWishlisted ? '#d94b4b' : 'none'} />
-        </button>
-      </div>
-
-      <div className="card-body">
-        <span className="card-category-label">{product.category}</span>
-        <button className="card-title" onClick={() => onQuickView(product)}>
+        {product.badge && <span className={`sm-badge ${badgeClass}`}>{product.badge}</span>}
+        {out && <span className="sm-out">Tạm hết hàng</span>}
+      </button>
+      <button
+        className={`sm-heart ${isWishlisted ? 'active' : ''}`}
+        onClick={() => onToggleWishlist(product)}
+        aria-label="Yêu thích"
+      >
+        <Heart size={16} fill={isWishlisted ? 'currentColor' : 'none'} />
+      </button>
+      <div className="sm-card-body">
+        <button className="sm-card-name" onClick={() => onQuickView(product)}>
           {product.name}
         </button>
-
-        <div className="card-rating-row">
-          <Star size={13} />
-          {product.rating ? (
-            <>
-              <b>{product.rating}</b>
-              <span>({product.reviewCount})</span>
-            </>
-          ) : (
-            <span>Chưa có đánh giá</span>
-          )}
-          <span style={{ marginLeft: 'auto', color: product.stock < 10 ? '#bd5338' : '#68836a' }}>
-            {product.stock <= 0 ? 'Hết hàng' : product.stock < 10 ? `Còn ${product.stock}` : `Còn hàng`}
-          </span>
+        <div className="sm-card-unit">
+          {product.unit} · Đã bán {sold(product.sold)}
         </div>
-
-        <div className="card-price-row">
-          <span className="card-current-price">{money(product.current)}</span>
-          {product.base > product.current && (
-            <span className="card-base-price">{money(product.base)}</span>
-          )}
-          {discountPercent > 0 && (
-            <span className="card-saving-tag">-{discountPercent}%</span>
-          )}
-        </div>
-
-        <div className="card-actions-row">
-          <button
-            className="btn-add-cart"
-            onClick={() => onAddToCart(product)}
-            disabled={product.stock <= 0}
-            style={{
-              background: product.stock > 0 ? '#174b35' : '#d4d0c5',
-              color: '#ffffff',
-              border: '1px solid #133e2c',
-            }}
-          >
-            <ShoppingBag size={14} color="#ffffff" />
-            <span style={{ color: '#ffffff', fontWeight: 600 }}>
-              {product.stock > 0 ? 'Thêm giỏ' : 'Hết hàng'}
-            </span>
-          </button>
-          <button
-            className="btn-quick-view"
-            onClick={() => onQuickView(product)}
-            title="Xem chi tiết"
-            style={{
-              background: '#f2eee6',
-              color: '#174b35',
-              border: '1px solid #dfd8cb',
-            }}
-          >
-            <Eye size={15} color="#174b35" />
+        <div className="sm-card-foot">
+          <div className="sm-price">
+            <b>{money(product.current)}</b>
+            {product.base > product.current && <s>{money(product.base)}</s>}
+          </div>
+          <button className="sm-add" onClick={() => onAddToCart(product)} disabled={out} aria-label="Thêm vào giỏ">
+            <Plus size={18} strokeWidth={2.6} />
           </button>
         </div>
       </div>
