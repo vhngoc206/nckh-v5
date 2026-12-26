@@ -228,7 +228,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               <h4>Đánh giá từ khách hàng ({productReviews.length})</h4>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#f1ab35' }}>
                 <Star size={16} fill="#f1ab35" />
-                <b style={{ color: 'var(--ink)' }}>{product.rating ?? 4.8} / 5.0</b>
+                <b style={{ color: 'var(--ink)' }}>{product.rating ? `${product.rating} / 5.0` : 'Chưa có'}</b>
               </div>
             </div>
 

@@ -25,7 +25,6 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Sparkles,
-  Sprout,
   Tag,
   Trash2,
   TrendingUp,
@@ -57,20 +56,17 @@ import type {
   Category,
   Product,
   SettingsData,
-  PricingFactors,
   CartItem,
   Order,
   Review,
   UserProfile,
 } from './types'
-import {
-  seedProducts,
-  seedReviews,
-  seedOrders,
-  categories,
-  money,
-  vouchers,
-} from './data/mockData'
+import { money, vouchers } from './data/mockData'
+import { api, getToken, setToken, type ModelMeta } from './api'
+import { PricingV5 } from './components/admin/PricingV5'
+
+// Danh mục = các nhóm hàng có trong dữ liệu thật (cập nhật mỗi lần App render từ danh sách sản phẩm)
+let categories: Category[] = []
 
 // Client Components
 import { ClientHeader } from './components/client/ClientHeader'
@@ -95,29 +91,14 @@ const nav: { id: Page; label: string; icon: typeof House }[] = [
   { id: 'help', label: 'Trợ giúp', icon: CircleHelp },
 ]
 
-const series = [
-  { d: 'T2', rev: 34, price: 42 },
-  { d: 'T3', rev: 45, price: 40 },
-  { d: 'T4', rev: 39, price: 47 },
-  { d: 'T5', rev: 56, price: 49 },
-  { d: 'T6', rev: 51, price: 53 },
-  { d: 'T7', rev: 69, price: 58 },
-  { d: 'CN', rev: 77, price: 62 },
-]
-const months = [
-  { d: 'T1', v: 0.94 },
-  { d: 'T2', v: 0.97 },
-  { d: 'T3', v: 1.02 },
-  { d: 'T4', v: 1.05 },
-  { d: 'T5', v: 1.08 },
-  { d: 'T6', v: 1.04 },
-  { d: 'T7', v: 1.11 },
-  { d: 'T8', v: 1.15 },
-  { d: 'T9', v: 1.09 },
-  { d: 'T10', v: 1.14 },
-  { d: 'T11', v: 1.18 },
-  { d: 'T12', v: 1.24 },
-]
+
+const initials = (name?: string) =>
+  (name ?? 'QT')
+    .split(' ')
+    .filter(Boolean)
+    .slice(-2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('')
 
 function stored<T>(key: string, fallback: T): T {
   try {
@@ -132,50 +113,27 @@ function App() {
   // Global view switcher: 'client' (Customer Storefront) vs 'admin' (Dashboard)
   const [viewMode, setViewMode] = useState<'client' | 'admin'>('client')
 
-  // Shared store state
-  const [items, setItems] = useState<Product[]>(() => {
-    const existing = stored<Product[]>('shopmart-products', seedProducts)
-    if (!existing || existing.length < seedProducts.length) {
-      return seedProducts
-    }
-    return existing
-  })
-  const [orders, setOrders] = useState<Order[]>(() => {
-    const existing = stored<Order[]>('shopmart-orders', seedOrders)
-    return existing.map((o) =>
-      o.customerName.includes('Hải Đăng')
-        ? { ...o, customerName: 'Ngọc Ngân', email: 'ngocngan@gmail.com' }
-        : o
-    )
-  })
-  const [reviews, setReviews] = useState<Review[]>(() => stored('shopmart-reviews', seedReviews))
+  // Dữ liệu cửa hàng lấy từ backend (sản phẩm = chuỗi bán thật FRN-50K)
+  const [items, setItems] = useState<Product[]>([])
+  const [loadError, setLoadError] = useState('')
+  const [orders, setOrders] = useState<Order[]>([])
+  const [reviews, setReviews] = useState<Review[]>([])
   const [cart, setCart] = useState<CartItem[]>(() => stored('shopmart-cart', []))
   const [wishlist, setWishlist] = useState<string[]>(() => stored('shopmart-wishlist', ['SM-2401', 'SM-2403']))
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
-    const u = stored<UserProfile | null>('shopmart-user', null)
-    if (u && u.name.includes('Hải Đăng')) {
-      return { ...u, name: 'Ngọc Ngân', email: 'ngocngan@gmail.com' }
-    }
-    return u
-  })
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null)
 
   // Admin state
   const [page, setPage] = useState<Page>('overview')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('Tất cả')
   const [stock, setStock] = useState('Tất cả tồn kho')
-  const [tab, setTab] = useState('Quản lý giá')
   const [toast, setToast] = useState('')
   const [modal, setModal] = useState<'add' | 'edit' | 'detail' | null>(null)
   const [selected, setSelected] = useState<Product | null>(null)
   const [mobile, setMobile] = useState(false)
   const [notice, setNotice] = useState(false)
   const [account, setAccount] = useState(false)
-  const [season, setSeason] = useState(() => stored('shopmart-season', 1.08))
-  const [demand, setDemand] = useState(() => stored('shopmart-demand', 1.12))
-  const [inventory, setInventory] = useState(() => stored('shopmart-inventory', 0.96))
-  const [sensitivity, setSensitivity] = useState(() => stored('shopmart-sensitivity', 0.8))
-  const [period, setPeriod] = useState('Tháng này')
+  const [period, setPeriod] = useState('Toàn bộ 90 ngày')
   const [faq, setFaq] = useState(0)
   const [settings, setSettings] = useState<SettingsData>(() =>
     stored('shopmart-settings', {
@@ -204,16 +162,34 @@ function App() {
   const [isOrdersOpen, setIsOrdersOpen] = useState(false)
   const [isWishlistOpen, setIsWishlistOpen] = useState(false)
 
-  // LocalStorage sync effects
+  // Nạp dữ liệu thật + phiên đăng nhập
+  const reloadProducts = () =>
+    api
+      .products()
+      .then((p) => {
+        setItems(p)
+        setLoadError('')
+      })
+      .catch((e) => setLoadError(e.message))
   useEffect(() => {
-    localStorage.setItem('shopmart-products', JSON.stringify(items))
-  }, [items])
+    reloadProducts()
+    api.reviews().then(setReviews).catch(() => undefined)
+    if (getToken())
+      api
+        .me()
+        .then(setCurrentUser)
+        .catch(() => setToken(null))
+  }, [])
   useEffect(() => {
-    localStorage.setItem('shopmart-orders', JSON.stringify(orders))
-  }, [orders])
-  useEffect(() => {
-    localStorage.setItem('shopmart-reviews', JSON.stringify(reviews))
-  }, [reviews])
+    if (!currentUser) {
+      setOrders([])
+      return
+    }
+    const load = currentUser.role === 'admin' && viewMode === 'admin' ? api.adminOrders : api.myOrders
+    load()
+      .then(setOrders)
+      .catch(() => undefined)
+  }, [currentUser, viewMode])
   useEffect(() => {
     localStorage.setItem('shopmart-cart', JSON.stringify(cart))
   }, [cart])
@@ -221,24 +197,8 @@ function App() {
     localStorage.setItem('shopmart-wishlist', JSON.stringify(wishlist))
   }, [wishlist])
   useEffect(() => {
-    if (currentUser) localStorage.setItem('shopmart-user', JSON.stringify(currentUser))
-    else localStorage.removeItem('shopmart-user')
-  }, [currentUser])
-  useEffect(() => {
     localStorage.setItem('shopmart-settings', JSON.stringify(settings))
   }, [settings])
-  useEffect(() => {
-    localStorage.setItem('shopmart-season', JSON.stringify(season))
-  }, [season])
-  useEffect(() => {
-    localStorage.setItem('shopmart-demand', JSON.stringify(demand))
-  }, [demand])
-  useEffect(() => {
-    localStorage.setItem('shopmart-inventory', JSON.stringify(inventory))
-  }, [inventory])
-  useEffect(() => {
-    localStorage.setItem('shopmart-sensitivity', JSON.stringify(sensitivity))
-  }, [sensitivity])
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(''), 2800)
@@ -257,69 +217,38 @@ function App() {
     [items, query, category, stock]
   )
 
-  // Dynamic pricing calculation
-  const suggested = (p: Product) => {
-    if (!settings.dynamicPricing) return p.current
-    const calculated =
-      p.base * (1 + (season * demand * (p.stock < 8 ? inventory * 0.95 : inventory) - 1) * sensitivity)
-    return Math.max(settings.minPrice, Math.min(p.base * (1 + settings.maxIncrease / 100), calculated))
-  }
-
-  const applyAutomaticPrices = (rules: SettingsData, factors: PricingFactors) => {
-    if (!rules.autoUpdate || !rules.dynamicPricing) return
-    setItems((current: Product[]) =>
-      current.map((product) => {
-        const stockFactor = product.stock < 8 ? factors.inventory * 0.95 : factors.inventory
-        const calculated =
-          product.base * (1 + (factors.season * factors.demand * stockFactor - 1) * factors.sensitivity)
-        const ceiling = product.base * (1 + rules.maxIncrease / 100)
-        return { ...product, current: Math.max(rules.minPrice, Math.min(ceiling, calculated)) }
-      })
-    )
-  }
-
-  const updateFactors = (change: Partial<PricingFactors>) => {
-    const factors = { season, demand, inventory, sensitivity, ...change }
-    if (change.season !== undefined) setSeason(change.season)
-    if (change.demand !== undefined) setDemand(change.demand)
-    if (change.inventory !== undefined) setInventory(change.inventory)
-    if (change.sensitivity !== undefined) setSensitivity(change.sensitivity)
-    applyAutomaticPrices(settings, factors)
-  }
-
-  const updateSettings = (next: SettingsData) => {
-    setSettings(next)
-    applyAutomaticPrices(next, { season, demand, inventory, sensitivity })
-  }
-
-  const setPrice = (p: Product) => {
-    setItems((all: Product[]) => all.map((x) => (x.id === p.id ? { ...x, current: suggested(p) } : x)))
-    setToast(`Đã cập nhật giá ${p.name}`)
-  }
+  const updateSettings = (next: SettingsData) => setSettings(next)
 
   const edit = (p?: Product) => {
     setSelected(p ?? null)
     setModal(p ? 'edit' : 'add')
   }
 
-  const remove = (p: Product) => {
-    if (confirm(`Xóa sản phẩm “${p.name}”?`)) {
-      setItems((all: Product[]) => all.filter((x) => x.id !== p.id))
-      setToast('Đã xóa sản phẩm')
+  // Sản phẩm là chuỗi dữ liệu thật nên không xóa hẳn — chỉ tạm ẩn khỏi cửa hàng
+  const remove = async (p: Product) => {
+    if (!confirm(`Tạm ẩn “${p.name}” khỏi cửa hàng?`)) return
+    try {
+      const np = await api.patchProduct(p.id, { status: 'Tạm ẩn' })
+      setItems((all: Product[]) => all.map((x) => (x.id === p.id ? np : x)))
+      setToast('Đã tạm ẩn sản phẩm')
+    } catch (e) {
+      setToast((e as Error).message)
     }
   }
 
   const exportCsv = () => {
     const rows = [
-      ['Mã', 'Sản phẩm', 'Danh mục', 'Giá cơ sở', 'Giá hiện tại', 'Giá đề xuất', 'Tồn kho'],
+      ['Mã', 'Sản phẩm', 'Nhóm hàng', 'Giá niêm yết', 'Giá hiện tại', 'Giá V5', 'Đặt hàng Q (V5)', 'Tồn kho', 'Bán 90 ngày'],
       ...items.map((p: Product) => [
         p.id,
         p.name,
         p.category,
         p.base,
         p.current,
-        Math.round(suggested(p)),
+        p.v5?.price ?? '',
+        p.v5 ? Math.round(p.v5.Q) : '',
         p.stock,
+        p.sales90 ?? '',
       ]),
     ]
     const blob = new Blob(
@@ -377,46 +306,67 @@ function App() {
 
   // Checkout & Order Placement
   const handleStartCheckout = (appliedVoucher: typeof vouchers[0] | null) => {
+    if (!currentUser) {
+      setIsCartOpen(false)
+      setIsAuthOpen(true)
+      setToast('Vui lòng đăng nhập hoặc đăng ký để đặt hàng')
+      return
+    }
     setCheckoutVoucher(appliedVoucher)
     setIsCartOpen(false)
     setIsCheckoutOpen(true)
   }
 
-  const handlePlaceOrder = (order: Order) => {
-    // 1. Add order to orders state
-    setOrders((prev) => [order, ...prev])
-    // 2. Deduct product stock in items
-    setItems((prev) =>
-      prev.map((p) => {
-        const itemInOrder = order.items.find((i) => i.product.id === p.id)
-        if (itemInOrder) {
-          return { ...p, stock: Math.max(0, p.stock - itemInOrder.quantity) }
-        }
-        return p
+  // Đơn hàng gửi lên server: giá, tổng tiền và tồn kho được tính lại và lưu trong cơ sở dữ liệu
+  const handlePlaceOrder = async (order: Order) => {
+    try {
+      const saved = await api.placeOrder({
+        items: order.items.map((i) => ({ productId: i.product.id, quantity: i.quantity })),
+        customerName: order.customerName,
+        phone: order.phone,
+        email: order.email,
+        address: order.address,
+        notes: order.notes,
+        paymentMethod: order.paymentMethod,
+        voucher: checkoutVoucher?.code ?? null,
       })
-    )
-    // 3. Clear cart
-    setCart([])
-    setIsCheckoutOpen(false)
-    setLastPlacedOrder(order)
-    setToast(`Đặt hàng thành công! Mã đơn: ${order.id}`)
+      setOrders((prev) => [saved, ...prev])
+      setCart([])
+      setIsCheckoutOpen(false)
+      setLastPlacedOrder(saved)
+      setToast(`Đặt hàng thành công! Mã đơn: ${saved.id}`)
+      reloadProducts()
+    } catch (e) {
+      setIsCheckoutOpen(false)
+      setToast((e as Error).message)
+      reloadProducts()
+    }
   }
 
   // Add review
-  const handleAddReview = (newReview: Review) => {
-    setReviews((prev) => [newReview, ...prev])
-    // Update product rating and review count
-    setItems((prev) =>
-      prev.map((p) => {
-        if (p.id === newReview.productId) {
-          const count = (p.reviewCount ?? 20) + 1
-          const rating = Number((((p.rating ?? 4.8) * (count - 1) + newReview.rating) / count).toFixed(1))
-          return { ...p, reviewCount: count, rating }
-        }
-        return p
-      })
-    )
-    setToast('Cảm ơn bạn đã gửi đánh giá sản phẩm!')
+  const handleAddReview = async (newReview: Review) => {
+    if (!currentUser) {
+      setIsAuthOpen(true)
+      setToast('Đăng nhập để gửi đánh giá')
+      return
+    }
+    try {
+      const saved = await api.addReview(newReview.productId, newReview.rating, newReview.comment)
+      setReviews((prev) => [saved, ...prev])
+      reloadProducts()
+      setToast('Cảm ơn bạn đã gửi đánh giá sản phẩm!')
+    } catch (e) {
+      setToast((e as Error).message)
+    }
+  }
+
+  // Chỉ tài khoản quản trị (ADMIN_EMAIL trên server) mới vào được trang quản trị
+  const switchToAdmin = () => {
+    if (currentUser?.role === 'admin') setViewMode('admin')
+    else {
+      setIsAuthOpen(true)
+      setToast('Trang quản trị cần đăng nhập bằng tài khoản quản trị')
+    }
   }
 
   // Quick buy now
@@ -426,6 +376,7 @@ function App() {
     setIsCheckoutOpen(true)
   }
 
+  categories = [...new Set(items.map((p) => p.category))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }))
   const title = nav.find((x) => x.id === page)?.label
 
   // =========================================================================
@@ -448,16 +399,22 @@ function App() {
           openOrders={() => setIsOrdersOpen(true)}
           user={currentUser}
           logout={() => {
+            setToken(null)
             setCurrentUser(null)
             setToast('Đã đăng xuất tài khoản')
           }}
-          onSwitchToAdmin={() => setViewMode('admin')}
+          onSwitchToAdmin={switchToAdmin}
           searchQuery={clientSearchQuery}
           setSearchQuery={setClientSearchQuery}
         />
 
         {/* Client Main Body */}
         <main className="client-main" style={{ flex: 1, width: '100%' }}>
+          {loadError && (
+            <div className="v5-alert" style={{ margin: '16px' }}>
+              Không tải được dữ liệu cửa hàng: {loadError}
+            </div>
+          )}
           {clientPage === 'home' && (
             <StoreHome
               products={items}
@@ -536,7 +493,7 @@ function App() {
         {/* Client Footer */}
         <ClientFooter
           setCurrentPage={setClientPage}
-          onSwitchToAdmin={() => setViewMode('admin')}
+          onSwitchToAdmin={switchToAdmin}
         />
 
         {/* Client Modals & Drawers */}
@@ -801,17 +758,17 @@ function App() {
                 className="profile-button"
                 onClick={() => setAccount(!account)}
               >
-                <span className="profile-avatar">TA</span>
+                <span className="profile-avatar">{initials(currentUser?.name)}</span>
                 <span className="profile-copy">
-                  <b>Thùy Anh</b>
+                  <b>{currentUser?.name ?? 'Quản trị viên'}</b>
                   <small>Quản trị viên</small>
                 </span>
                 <ChevronDown size={14} />
               </button>
               {account && (
                 <div className="popover account-popover">
-                  <b>Thùy Anh</b>
-                  <small>admin@shopmart.vn</small>
+                  <b>{currentUser?.name ?? 'Quản trị viên'}</b>
+                  <small>{currentUser?.email}</small>
                   <button
                     onClick={() => {
                       setPage('settings')
@@ -828,24 +785,27 @@ function App() {
 
         <main className="main-content" key={page}>
           {page === 'overview' && (
-            <Overview go={setPage} totalOrdersCount={orders.length} />
+            <Overview go={setPage} products={items} orders={orders} userName={currentUser?.name ?? 'Quản trị viên'} />
           )}
 
           {page === 'orders' && (
             <AdminOrdersView
               orders={orders}
-              onUpdateStatus={(orderId, status) => {
-                setOrders((prev) =>
-                  prev.map((o) => (o.id === orderId ? { ...o, status } : o))
-                )
-                setToast(`Đã cập nhật đơn ${orderId} sang trạng thái “${status}”`)
+              onUpdateStatus={async (orderId, status) => {
+                try {
+                  const o = await api.setOrderStatus(orderId, status)
+                  setOrders((prev) => prev.map((x) => (x.id === orderId ? o : x)))
+                  if (status === 'Đã hủy') reloadProducts()
+                  setToast(`Đã cập nhật đơn ${orderId} sang trạng thái “${status}”`)
+                } catch (e) {
+                  setToast((e as Error).message)
+                }
               }}
             />
           )}
 
           {page === 'products' && (
             <>
-              <ProductEditorial setCategory={setCategory} />
               <Products
                 products={filtered}
                 total={items.length}
@@ -859,29 +819,12 @@ function App() {
                   setModal('detail')
                 }}
                 remove={remove}
-                suggested={suggested}
               />
             </>
           )}
 
           {page === 'pricing' && (
-            <Pricing
-              products={items}
-              dynamicEnabled={settings.dynamicPricing}
-              tab={tab}
-              setTab={setTab}
-              suggested={suggested}
-              apply={setPrice}
-              season={season}
-              setSeason={(value) => updateFactors({ season: value })}
-              demand={demand}
-              setDemand={(value) => updateFactors({ demand: value })}
-              inventory={inventory}
-              setInventory={(value) => updateFactors({ inventory: value })}
-              sensitivity={sensitivity}
-              setSensitivity={(value) => updateFactors({ sensitivity: value })}
-              toast={setToast}
-            />
+            <PricingV5 products={items} onProducts={setItems} toast={setToast} />
           )}
 
           {page === 'reports' && (
@@ -889,6 +832,7 @@ function App() {
               period={period}
               setPeriod={setPeriod}
               products={items}
+              orders={orders}
               exportCsv={exportCsv}
             />
           )}
@@ -918,12 +862,20 @@ function App() {
           product={selected}
           close={() => setModal(null)}
           edit={() => setModal('edit')}
-          save={(p) => {
-            if (modal === 'edit')
-              setItems((all: Product[]) => all.map((x) => (x.id === p.id ? p : x)))
-            else setItems((all: Product[]) => [p, ...all])
+          save={async (p) => {
+            if (modal !== 'edit') {
+              setToast('Danh sách sản phẩm lấy từ dữ liệu thật FRN-50K nên không thêm tay được')
+              setModal(null)
+              return
+            }
+            try {
+              const np = await api.patchProduct(p.id, { current: p.current, stock: p.stock, status: p.status })
+              setItems((all: Product[]) => all.map((x) => (x.id === p.id ? np : x)))
+              setToast('Đã cập nhật sản phẩm')
+            } catch (e) {
+              setToast((e as Error).message)
+            }
             setModal(null)
-            setToast(modal === 'edit' ? 'Đã cập nhật sản phẩm' : 'Đã thêm sản phẩm mới')
           }}
         />
       )}
@@ -1044,84 +996,103 @@ function Sparkline({
 
 function Overview({
   go,
-  totalOrdersCount = 1250,
+  products,
+  orders,
+  userName,
 }: {
   go: (p: Page) => void
-  totalOrdersCount?: number
+  products: Product[]
+  orders: Order[]
+  userName: string
 }) {
+  const [meta, setMeta] = useState<ModelMeta | null>(null)
+  useEffect(() => {
+    api.meta().then(setMeta).catch(() => undefined)
+  }, [])
+  const valid = orders.filter((o) => o.status !== 'Đã hủy')
+  const revenue = valid.reduce((s, o) => s + o.totalAmount, 0)
+  const n = meta?.dates.length ?? 0
+  const last = (arr: number[] | undefined, k: number) => (arr ? arr.slice(Math.max(0, arr.length - k)) : [])
+  const trend = meta
+    ? meta.dates.slice(-28).map((d, i) => ({
+        d: d.slice(5),
+        rev: last(meta.daily.sales, 28)[i],
+        price: last(meta.daily.demand, 28)[i],
+      }))
+    : []
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
+  const wk = meta ? sum(last(meta.daily.sales, 7)) : 0
+  const prevWk = meta ? sum(meta.daily.sales.slice(n - 14, n - 7)) : 0
+  const lostShare = meta ? 1 - sum(meta.daily.sales) / Math.max(sum(meta.daily.demand), 1e-9) : 0
+  const recs = [...products]
+    .filter((p) => p.v5)
+    .sort((a, b) => Math.abs(b.v5!.price / b.current - 1) - Math.abs(a.v5!.price / a.current - 1))
+    .slice(0, 3)
+  const hello = new Date().getHours() < 11 ? 'Chào buổi sáng' : new Date().getHours() < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'
   return (
     <>
       <section className="welcome-banner">
         <div className="welcome-copy">
           <h2 className="font-serif">
-            Chào buổi sáng,
+            {hello},
             <br />
-            Thùy Anh!
+            {userName}!
           </h2>
           <p className="font-sans">
-            Hôm nay là một ngày tuyệt vời để thúc đẩy doanh số. Cùng ShopMart tối ưu cửa hàng của bạn nhé!
+            {meta
+              ? `Model V5 đã dựng trên ${meta.meta.n_series} chuỗi bán thật (${meta.meta.date_from} → ${meta.meta.date_to}).`
+              : 'Đang tải kết quả model V5…'}
           </p>
-          <button
-            className="button button-light font-sans"
-            onClick={() => go('pricing')}
-          >
-            Khám phá gợi ý hôm nay <ArrowRight size={15} />
+          <button className="button button-light font-sans" onClick={() => go('pricing')}>
+            Xem khuyến nghị V5 <ArrowRight size={15} />
           </button>
         </div>
-        <div
-          className="banner-image"
-          role="img"
-          aria-label="Phòng khách sofa kem với tường gỗ nan xanh lá"
-        />
+        <div className="banner-image" role="img" aria-label="Quầy hàng tươi" />
         <div className="banner-growth-note font-script">
-          Small Updates,
+          Đúng giá,
           <br />
-          <em>Big Growth</em>
+          <em>đủ hàng</em>
           <span>✳</span>
         </div>
       </section>
 
       <section className="metrics-grid">
         <Metric
-          label="Doanh thu hôm nay"
-          value="125.000.000₫"
-          change="12,5%"
+          label="Doanh thu đơn web"
+          value={money(revenue)}
+          change={`${valid.length} đơn`}
           icon={TrendingUp}
           tone="orange"
-          note="so với hôm qua"
-          trend={[12, 14, 13, 17, 16, 20, 23, 28]}
-          trendTone="green"
+          note="không tính đơn hủy"
         />
         <Metric
-          label="Đơn hàng hệ thống"
-          value={String(totalOrdersCount)}
-          change="8,3%"
+          label="Bán thật 7 ngày cuối"
+          value={Math.round(wk).toLocaleString('vi-VN')}
+          change={prevWk ? `${(((wk / prevWk) - 1) * 100).toFixed(1).replace('.', ',')}%` : '–'}
           icon={ShoppingBag}
           tone="green"
-          note="đơn hàng ghi nhận"
-          trend={[8, 10, 9, 12, 11, 15, 17, 21]}
-          trendTone="orange"
+          note="so với tuần trước (FRN-50K)"
+          trend={last(meta?.daily.sales, 14)}
+          down={wk < prevWk}
         />
         <Metric
-          label="Tồn kho trung bình"
-          value="8.240"
-          change="3,2%"
+          label="Ngày có hết hàng"
+          value={meta ? `${(meta.meta.stockout_day_share * 100).toFixed(1).replace('.', ',')}%` : '–'}
+          change={`${(lostShare * 100).toFixed(1).replace('.', ',')}%`}
           icon={Package}
           tone="gray"
-          note="sản phẩm còn hàng"
-          trend={[28, 27, 24, 25, 20, 18, 14, 11]}
+          note="cầu bị mất (CDL-H)"
+          trend={last(meta?.daily.stockout_share, 14).map((x) => x * 100)}
           trendTone="red"
           down
         />
         <Metric
-          label="Tỷ lệ chuyển đổi"
-          value="6,8%"
-          change="0,4%"
+          label="Nhóm được chứng nhận"
+          value={meta ? `${meta.categories.filter((c) => c.certified).length}/${meta.categories.length}` : '–'}
+          change={meta ? `θ = ${meta.meta.theta_DML_all[0].toFixed(2)}` : '–'}
           icon={Gauge}
           tone="brown"
-          note="so với tuần trước"
-          trend={[6, 8, 7, 9, 10, 11, 13, 16]}
-          trendTone="green"
+          note="dùng giá học V5"
         />
       </section>
 
@@ -1129,29 +1100,23 @@ function Overview({
         <section className="panel trend-panel">
           <div className="panel-heading">
             <div>
-              <h3>Xu hướng doanh thu</h3>
+              <h3>Bán thật và cầu khôi phục</h3>
             </div>
-            <button className="select-button" onClick={() => go('reports')}>
-              7 ngày qua <ChevronDown size={14} />
+            <button className="select-button" onClick={() => go('pricing')}>
+              28 ngày cuối <ChevronDown size={14} />
             </button>
           </div>
           <div className="chart-legend">
             <span>
-              <i className="legend-dot revenue-dot" /> Doanh thu
+              <i className="legend-dot revenue-dot" /> Bán thật
             </span>
             <span>
-              <i className="legend-dot price-dot" /> Giá bán TB
+              <i className="legend-dot price-dot" /> Cầu khôi phục (V5)
             </span>
-            <b>
-              125,4 triệu <small>+12,5%</small>
-            </b>
           </div>
           <div className="chart-area">
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart
-                data={series}
-                margin={{ top: 12, right: 4, bottom: 0, left: -18 }}
-              >
+              <ComposedChart data={trend} margin={{ top: 12, right: 4, bottom: 0, left: -18 }}>
                 <defs>
                   <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#10b981" stopOpacity={0.3} />
@@ -1162,45 +1127,20 @@ function Overview({
                     <stop offset="100%" stopColor="#e6a14a" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid
-                  stroke="#ebe9e0"
-                  strokeDasharray="3 5"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="d"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#8b9086', fontSize: 11 }}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#8b9086', fontSize: 10 }}
-                  tickFormatter={(v: number) => `${v}tr`}
-                />
+                <CartesianGrid stroke="#ebe9e0" strokeDasharray="3 5" vertical={false} />
+                <XAxis dataKey="d" axisLine={false} tickLine={false} tick={{ fill: '#8b9086', fontSize: 11 }} interval={6} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#8b9086', fontSize: 10 }} />
                 <Tooltip />
-                <Area
-                  dataKey="rev"
-                  stroke="#2d6a4f"
-                  strokeWidth={2.5}
-                  fill="url(#fill)"
-                />
-                <Area
-                  dataKey="price"
-                  stroke="#c58b45"
-                  strokeWidth={2}
-                  fill="url(#priceFill)"
-                  dot={{ r: 3 }}
-                />
+                <Area dataKey="price" name="Cầu khôi phục" stroke="#c58b45" strokeWidth={2} fill="url(#priceFill)" />
+                <Area dataKey="rev" name="Bán thật" stroke="#2d6a4f" strokeWidth={2.5} fill="url(#fill)" />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
           <div className="chart-footnote">
             <span>
-              <i className="footer-pulse" /> Cập nhật 2 phút trước
+              <i className="footer-pulse" /> {meta ? `Model dựng lúc ${meta.meta.built_at.replace('T', ' ').slice(0, 16)}` : ''}
             </span>
-            <button className="link-button" onClick={() => go('reports')}>
+            <button className="link-button" onClick={() => go('pricing')}>
               Phân tích chi tiết <ArrowRight size={14} />
             </button>
           </div>
@@ -1209,63 +1149,30 @@ function Overview({
         <section className="panel recommendations-panel">
           <div className="recommend-heading">
             <div>
-              <h3>Gợi ý cho cửa hàng</h3>
+              <h3>Khuyến nghị V5</h3>
             </div>
             <button onClick={() => go('pricing')}>
               Xem tất cả <ArrowRight size={14} />
             </button>
           </div>
-          <div className="recommend-card">
-            <img
-              src="https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=720&q=82"
-              alt="Sofa vải"
-            />
-            <div>
-              <b>Tăng giá nhẹ sofa vải</b>
-              <p>Dự báo tăng doanh thu 8–12%</p>
-            </div>
-            <button
-              className="round-arrow"
-              onClick={() => go('pricing')}
-              aria-label="Xem gợi ý sofa"
-            >
-              <ArrowRight size={15} />
-            </button>
-          </div>
-          <div className="recommend-card">
-            <img
-              src="https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=720&q=82"
-              alt="Đèn bàn"
-            />
-            <div>
-              <b>Ưu tiên giải phóng hàng tồn</b>
-              <p>Giảm tồn kho nhanh hơn 15–20%</p>
-            </div>
-            <button
-              className="round-arrow"
-              onClick={() => go('products')}
-              aria-label="Xem tồn kho"
-            >
-              <ArrowRight size={15} />
-            </button>
-          </div>
-          <div className="recommend-card">
-            <img
-              src="https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=720&q=82"
-              alt="Ghế thư giãn"
-            />
-            <div>
-              <b>Kiểm tra giá đối thủ</b>
-              <p>3 sản phẩm cần điều chỉnh</p>
-            </div>
-            <button
-              className="round-arrow"
-              onClick={() => go('pricing')}
-              aria-label="Kiểm tra giá"
-            >
-              <ArrowRight size={15} />
-            </button>
-          </div>
+          {recs.map((p) => {
+            const ch = (p.v5!.price / p.current - 1) * 100
+            return (
+              <div className="recommend-card" key={p.id}>
+                <img src={p.image} alt="" />
+                <div>
+                  <b>{p.name}</b>
+                  <p>
+                    {Math.abs(ch) < 0.05 ? 'Giữ giá' : ch < 0 ? `Giảm ${(-ch).toFixed(1)}%` : `Tăng ${ch.toFixed(1)}%`} · đặt{' '}
+                    {Math.round(p.v5!.Q)} đơn vị
+                  </p>
+                </div>
+                <button className="round-arrow" onClick={() => go('pricing')} aria-label="Xem khuyến nghị">
+                  <ArrowRight size={15} />
+                </button>
+              </div>
+            )
+          })}
         </section>
       </div>
 
@@ -1273,27 +1180,25 @@ function Overview({
         <section className="panel factors-panel">
           <div className="panel-heading">
             <div>
-              <h3>Yếu tố đang ảnh hưởng đến giá</h3>
+              <h3>Độ co giãn theo nhóm hàng</h3>
             </div>
             <button className="icon-button" onClick={() => go('pricing')}>
               <ArrowRight size={17} />
             </button>
           </div>
           <div className="factor-cards">
-            {[
-              ['Nhu cầu nội thất', 'Cao', 'Tăng 14% tuần này', 78, 'factor-green'],
-              ['Nguồn cung gỗ', 'Đỉnh', 'Giá nhập tăng nhẹ', 62, 'factor-orange'],
-              ['Mùa mua sắm', 'Tăng dần', 'Cận mùa lễ hội', 66, 'factor-forest'],
-            ].map(([label, state, note, pct, tone]) => (
-              <div className="factor-card" key={String(label)}>
+            {(meta?.categories ?? []).slice(0, 3).map((c) => (
+              <div className="factor-card" key={c.category}>
                 <div className="factor-label">
-                  <b>{label}</b>
-                  <span>{state}</span>
+                  <b>{c.label}</b>
+                  <span>γ {c.gamma.toFixed(2)}</span>
                 </div>
-                <div className={`factor-meter ${tone}`}>
-                  <i style={{ width: `${pct}%` }} />
+                <div className={`factor-meter ${c.certified ? 'factor-green' : 'factor-orange'}`}>
+                  <i style={{ width: `${Math.min(100, (Math.abs(c.gamma) / 4) * 100)}%` }} />
                 </div>
-                <small>{note}</small>
+                <small>
+                  {c.certified ? `Giá học δ* = ${c.delta_V5.toFixed(2)}` : 'Chưa chứng nhận · giữ giá niêm yết'}
+                </small>
               </div>
             ))}
           </div>
@@ -1302,20 +1207,16 @@ function Overview({
         <section className="partner-banner">
           <div className="partner-copy">
             <h3>
-              Cùng bạn lớn lên,
+              Mô hình V5,
               <br />
-              từng ngày một.
+              dữ liệu thật.
             </h3>
-            <p>Khám phá thêm mẹo quản lý và tối ưu cửa hàng.</p>
-            <button onClick={() => go('help')}>
-              Xem hướng dẫn <ArrowRight size={14} />
+            <p>Xem công thức và kết quả chứng nhận của từng nhóm hàng.</p>
+            <button onClick={() => go('pricing')}>
+              Mở trang mô hình <ArrowRight size={14} />
             </button>
           </div>
-          <div
-            className="partner-image"
-            role="img"
-            aria-label="Không gian sống xanh và sáng"
-          />
+          <div className="partner-image" role="img" aria-label="Không gian xanh" />
         </section>
       </div>
     </>
@@ -1437,118 +1338,6 @@ function AdminOrdersView({
   )
 }
 
-function ProductEditorial({
-  setCategory,
-}: {
-  setCategory: (category: string) => void
-}) {
-  const collections = [
-    {
-      title: 'Modern Living',
-      copy: 'Những thiết kế tinh giản cho phòng khách.',
-      category: 'Nội thất',
-      image:
-        'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=720&q=82',
-    },
-    {
-      title: 'Small comforts',
-      copy: 'Chi tiết nhỏ, cảm giác ở nhà.',
-      category: 'Gia dụng',
-      image:
-        'https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=720&q=82',
-    },
-  ]
-  const categoryImages = [
-    'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=720&q=82',
-    'https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=720&q=82',
-    'https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=720&q=82',
-    'https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=720&q=82',
-    'https://images.unsplash.com/photo-1578500494198-246f612d3b3d?auto=format&fit=crop&w=720&q=82',
-  ]
-  return (
-    <section className="storefront-editorial">
-      <div className="storefront-hero">
-        <div className="storefront-hero-copy">
-          <h2>
-            Nhà là nơi
-            <br />
-            mọi thứ <em>dịu lại.</em>
-          </h2>
-          <p>
-            Chọn những món đồ đẹp và hữu dụng, để mỗi ngày ở nhà đều đáng mong chờ.
-          </p>
-          <button
-            className="button storefront-cta"
-            onClick={() => setCategory('Nội thất')}
-          >
-            Khám phá nội thất <ArrowRight size={15} />
-          </button>
-          <div className="hero-pagination">
-            <b>01</b>
-            <span /> <small>03</small>
-          </div>
-        </div>
-        <div
-          className="storefront-hero-photo"
-          role="img"
-          aria-label="Phòng khách hiện đại với sofa sáng màu"
-        />
-      </div>
-
-      <section className="shop-categories">
-        <div className="store-section-heading">
-          <div>
-            <h3>Một góc nhỏ cho mỗi điều bạn cần.</h3>
-          </div>
-          <button className="link-button" onClick={() => setCategory('Tất cả')}>
-            Tất cả danh mục <ArrowRight size={14} />
-          </button>
-        </div>
-        <div className="category-orbits">
-          {categories.map((name, index) => (
-            <button
-              className="category-orbit"
-              key={name}
-              onClick={() => setCategory(name)}
-            >
-              <span className="category-orbit-image">
-                <img src={categoryImages[index]} alt="" loading="lazy" />
-              </span>
-              <b>{name}</b>
-              <small>
-                {
-                  ['Sống chậm', 'Mặc mỗi ngày', 'Đủ đầy tiện nghi', 'Gọn gàng hơn', 'Điều thú vị'][
-                    index
-                  ]
-                }
-              </small>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <div className="collection-stories">
-        {collections.map((collection) => (
-          <button
-            className="collection-story"
-            key={collection.title}
-            style={{
-              backgroundImage: `linear-gradient(90deg, #f1e9de 0%, #f1e9deed 38%, #f1e9de00 82%), url(${collection.image})`,
-            }}
-            onClick={() => setCategory(collection.category)}
-          >
-            <b>{collection.title}</b>
-            <small>{collection.copy}</small>
-            <span className="story-action">
-              Xem bộ sưu tập <ArrowRight size={14} />
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
-  )
-}
-
 function Products({
   products,
   total,
@@ -1559,7 +1348,6 @@ function Products({
   edit,
   detail,
   remove,
-  suggested,
 }: {
   products: Product[]
   total: number
@@ -1570,17 +1358,16 @@ function Products({
   edit: (p?: Product) => void
   detail: (p: Product) => void
   remove: (p: Product) => void
-  suggested: (p: Product) => number
 }) {
   return (
     <>
       <Heading
         title="Sản phẩm"
-        description={`${total} sản phẩm đang được quản lý trong cửa hàng.`}
+        description={`${total} chuỗi cửa hàng × sản phẩm thật từ FreshRetailNet-50K.`}
         action={
-          <button className="button button-primary" onClick={() => edit()}>
-            <Plus size={16} /> Thêm sản phẩm
-          </button>
+          <span className="data-source-chip">
+            <Leaf size={13} /> Dữ liệu bán thật FRN-50K
+          </span>
         }
       />
       <div className="catalog-toolbar">
@@ -1664,7 +1451,7 @@ function Products({
                     <i />
                     {p.stock < 10 ? `Còn ${p.stock}` : `Kho: ${p.stock}`}
                   </span>
-                  <span>Gợi ý {money(suggested(p))}</span>
+                  <span>V5 {p.v5 ? money(p.v5.price) : '–'}</span>
                 </div>
                 <div className="product-actions">
                   <button onClick={() => edit(p)}>
@@ -1699,493 +1486,10 @@ function Products({
         </div>
       )}
       <div className="catalog-foot">
-        Giá đề xuất được tính từ quy tắc định giá hiện tại.
+        Giá V5 = giá niêm yết × δ* do model V5 khuyến nghị (xem trang Định giá động).
         <span>{products.length} kết quả</span>
       </div>
     </>
-  )
-}
-
-const priceTabs = [
-  'Quản lý giá',
-  'Quy tắc giá',
-  'Yếu tố mùa vụ',
-  'Các yếu tố kinh tế',
-  'Lịch sử điều chỉnh',
-]
-
-function Pricing(props: {
-  products: Product[]
-  dynamicEnabled: boolean
-  tab: string
-  setTab: (s: string) => void
-  suggested: (p: Product) => number
-  apply: (p: Product) => void
-  season: number
-  setSeason: (v: number) => void
-  demand: number
-  setDemand: (v: number) => void
-  inventory: number
-  setInventory: (v: number) => void
-  sensitivity: number
-  setSensitivity: (v: number) => void
-  toast: (s: string) => void
-}) {
-  const { products, tab, setTab } = props
-  return (
-    <>
-      <Heading
-        title="Định giá động"
-        description="Điều chỉnh linh hoạt theo mùa vụ, nhu cầu và sức khỏe tồn kho."
-        action={
-          <span
-            className={`live-status ${props.dynamicEnabled ? '' : 'offline-status'}`}
-          >
-            <i className="status-dot" />{' '}
-            {props.dynamicEnabled
-              ? 'Hệ thống đang hoạt động'
-              : 'Hệ thống đang tắt'}
-          </span>
-        }
-      />
-      <div className="pricing-tabs">
-        {priceTabs.map((t) => (
-          <button
-            key={t}
-            className={tab === t ? 'active' : ''}
-            onClick={() => setTab(t)}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-      {tab === 'Quản lý giá' && (
-        <>
-          <div className="pricing-overview">
-            <div>
-              <h2>Mức giá đang đi đúng hướng.</h2>
-              <p>Phân tích tín hiệu bán hàng để cân bằng sức mua và lợi nhuận.</p>
-              <span className="pricing-coverage">
-                <Check size={14} /> Đã phân tích {products.length} sản phẩm
-              </span>
-            </div>
-            <div className="pricing-overview-stat">
-              <span>THAY ĐỔI ĐỀ XUẤT TRUNG BÌNH</span>
-              <b>+6,8%</b>
-              <small>so với giá hiện tại</small>
-            </div>
-            <Sprout className="pricing-sprout" size={58} />
-          </div>
-          <div className="table-panel">
-            <div className="table-heading">
-              <div>
-                <h3>Giá sản phẩm</h3>
-                <p>Rà soát và áp dụng từng đề xuất phù hợp.</p>
-              </div>
-              <span className="updated-at">
-                <i className="footer-pulse" /> Đồng bộ 2 phút trước
-              </span>
-            </div>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>SẢN PHẨM</th>
-                    <th>GIÁ CƠ SỞ</th>
-                    <th>GIÁ HIỆN TẠI</th>
-                    <th>GIÁ ĐỀ XUẤT</th>
-                    <th>THAY ĐỔI</th>
-                    <th>LÝ DO CHÍNH</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {products.map((p, i) => {
-                    const next = props.suggested(p),
-                      pct = (next / p.current - 1) * 100
-                    return (
-                      <tr key={p.id}>
-                        <td>
-                          <div className="table-product">
-                            <img src={p.image} alt="" />
-                            <span>
-                              <b>{p.name}</b>
-                              <small>{p.id}</small>
-                            </span>
-                          </div>
-                        </td>
-                        <td>{money(p.base)}</td>
-                        <td>{money(p.current)}</td>
-                        <td>
-                          <b className="suggested-price">{money(next)}</b>
-                        </td>
-                        <td>
-                          <span className="change-pill">
-                            {pct > 0 ? '+' : ''}
-                            {pct.toFixed(1)}%
-                          </span>
-                        </td>
-                        <td>
-                          <span className="reason-label">
-                            <i />
-                            {i % 2 ? 'Nhu cầu tăng' : 'Mùa vụ & tồn kho'}
-                          </span>
-                        </td>
-                        <td>
-                          <button
-                            className="apply-button"
-                            disabled={!props.dynamicEnabled}
-                            onClick={() => props.apply(p)}
-                          >
-                            Áp dụng
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </>
-      )}
-      {tab === 'Quy tắc giá' && <Rules {...props} />}
-      {tab === 'Yếu tố mùa vụ' && <Seasonality {...props} />}
-      {tab === 'Các yếu tố kinh tế' && <Economics />}
-      {tab === 'Lịch sử điều chỉnh' && <History products={products} />}
-    </>
-  )
-}
-
-function Rules({
-  products,
-  season,
-  setSeason,
-  demand,
-  setDemand,
-  inventory,
-  setInventory,
-  sensitivity,
-  setSensitivity,
-}: {
-  products: Product[]
-  season: number
-  setSeason: (v: number) => void
-  demand: number
-  setDemand: (v: number) => void
-  inventory: number
-  setInventory: (v: number) => void
-  sensitivity: number
-  setSensitivity: (v: number) => void
-}) {
-  const sample = products[0],
-    price = sample
-      ? Math.max(100000, sample.base * (1 + (season * demand * inventory - 1) * sensitivity))
-      : 0
-  const fields = [
-    {
-      name: 'Hệ số mùa vụ',
-      value: season,
-      set: setSeason,
-      min: 0.8,
-      max: 1.4,
-      desc: 'Sức mua theo thời điểm trong năm.',
-    },
-    {
-      name: 'Hệ số nhu cầu',
-      value: demand,
-      set: setDemand,
-      min: 0.75,
-      max: 1.5,
-      desc: 'Tốc độ bán và nhu cầu gần đây.',
-    },
-    {
-      name: 'Hệ số tồn kho',
-      value: inventory,
-      set: setInventory,
-      min: 0.7,
-      max: 1.3,
-      desc: 'Lượng hàng còn lại trong kho.',
-    },
-    {
-      name: 'Độ nhạy giá',
-      value: sensitivity,
-      set: setSensitivity,
-      min: 0.1,
-      max: 1,
-      desc: 'Mức tác động lên giá cuối.',
-    },
-  ]
-  return (
-    <div className="rules-layout">
-      <section className="panel rules-panel">
-        <div className="panel-heading">
-          <div>
-            <h3>Điều chỉnh quy tắc</h3>
-          </div>
-          <SlidersHorizontal size={18} />
-        </div>
-        <div className="rule-formula">
-          <span>GIÁ NỀN</span>
-          <b>Giá cơ sở × hệ số dài hạn</b>
-          <span>GIÁ ĐỀ XUẤT</span>
-          <b>Giá nền × hệ số ngắn hạn</b>
-        </div>
-        {fields.map((f) => (
-          <label className="range-control" key={f.name}>
-            <span className="range-heading">
-              <b>{f.name}</b>
-              <output>{f.value.toFixed(2)}×</output>
-            </span>
-            <input
-              type="range"
-              min={f.min}
-              max={f.max}
-              step=".01"
-              value={f.value}
-              onChange={(e) => f.set(Number(e.target.value))}
-            />
-            <small>{f.desc}</small>
-          </label>
-        ))}
-      </section>
-      <section className="panel live-preview">
-        <h3>Giá đề xuất mới</h3>
-        {sample && (
-          <div className="preview-product">
-            <img src={sample.image} alt="" />
-            <span>
-              <b>{sample.name}</b>
-              <small>Giá cơ sở {money(sample.base)}</small>
-            </span>
-          </div>
-        )}
-        <div className="preview-price">{money(price)}</div>
-        <div className="preview-change">
-          <ArrowUpRight size={15} />{' '}
-          {sample ? `${((price / sample.current) * 100 - 100).toFixed(1)}%` : '0%'} so với giá hiện tại
-        </div>
-        <div className="preview-breakdown">
-          Tính toán cập nhật tức thời <i className="footer-pulse" />
-        </div>
-      </section>
-    </div>
-  )
-}
-
-function Seasonality({
-  season,
-  setSeason,
-  toast,
-}: {
-  season: number
-  setSeason: (v: number) => void
-  toast: (s: string) => void
-}) {
-  return (
-    <div className="season-layout">
-      <section className="panel season-chart-panel">
-        <div className="panel-heading">
-          <div>
-            <h3>Nhịp mua sắm trong năm</h3>
-          </div>
-          <span className="season-index">
-            <b>{season.toFixed(2)}×</b>
-            <small>Hệ số hiện tại</small>
-          </span>
-        </div>
-        <p className="panel-description">
-          Nhu cầu thường tăng vào dịp tân gia, mùa tựu trường và cuối năm.
-        </p>
-        <div className="season-chart">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={months}>
-              <defs>
-                <linearGradient id="season" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#bdcdb2" stopOpacity={0.7} />
-                  <stop offset="100%" stopColor="#bdcdb2" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid stroke="#ebe9e0" strokeDasharray="3 5" vertical={false} />
-              <XAxis dataKey="d" axisLine={false} tickLine={false} />
-              <YAxis domain={[0.8, 1.3]} tickFormatter={(v: number) => `${v.toFixed(1)}×`} />
-              <Tooltip />
-              <Area
-                dataKey="v"
-                stroke="#648364"
-                fill="url(#season)"
-                strokeWidth={2.5}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="season-events">
-          <span>
-            ● Tựu trường <small>Tháng 8</small>
-          </span>
-          <span>
-            ● 11.11 <small>Tháng 11</small>
-          </span>
-          <span>
-            ● Mùa lễ hội <small>Tháng 12</small>
-          </span>
-        </div>
-      </section>
-      <section className="panel season-control">
-        <h3>Hệ số mùa vụ</h3>
-        <p>Điều chỉnh mức tác động cho giai đoạn hiện tại.</p>
-        <div className="season-input">
-          <button onClick={() => setSeason(Math.max(0.8, +(season - 0.01).toFixed(2)))}>
-            −
-          </button>
-          <b>{season.toFixed(2)}×</b>
-          <button onClick={() => setSeason(Math.min(1.4, +(season + 0.01).toFixed(2)))}>
-            +
-          </button>
-        </div>
-        <input
-          type="range"
-          min="0.8"
-          max="1.4"
-          step="0.01"
-          value={season}
-          onChange={(e) => setSeason(+e.target.value)}
-        />
-        <div className="range-ends">
-          <span>0,80× Thấp</span>
-          <span>Cao 1,40×</span>
-        </div>
-        <div className="upcoming-event">
-          <span className="event-calendar">
-            11<small>THG</small>
-          </span>
-          <span>
-            <b>Mùa mua sắm cuối năm</b>
-            <small>Bắt đầu sau 12 ngày</small>
-          </span>
-          <span className="event-tag">Sắp tới</span>
-        </div>
-        <button
-          className="button button-primary full-width"
-          onClick={() => toast('Hệ số mùa vụ đã được lưu')}
-        >
-          Lưu hệ số <Check size={15} />
-        </button>
-      </section>
-    </div>
-  )
-}
-
-function Economics() {
-  const rows = [
-    ['Giá nhập khẩu & tỷ giá', 'Trung bình', 'USD/VND +0,8%', 'Rà soát giá vốn nhóm hàng nhập khẩu'],
-    ['Lạm phát', 'Thấp', 'CPI +0,3%', 'Theo dõi chi phí vận hành hàng tháng'],
-    ['Nhu cầu thị trường', 'Cao', 'Tăng 14% tuần này', 'Ưu tiên nhóm nội thất phòng khách'],
-    ['Mức độ cạnh tranh', 'Trung bình', 'Ổn định', 'Giữ biên độ giá trong ngưỡng hiện tại'],
-  ]
-  return (
-    <>
-      <div className="economy-intro">
-        <Activity size={20} />
-        <div>
-          <b>Bối cảnh thị trường ổn định</b>
-          <p>Các chỉ số kinh tế mô phỏng, cập nhật 2026.</p>
-        </div>
-      </div>
-      <div className="table-panel">
-        <div className="table-heading">
-          <div>
-            <h3>Tác động đến chiến lược giá</h3>
-            <p>Yếu tố kinh tế và hướng xử lý được đề xuất.</p>
-          </div>
-        </div>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>YẾU TỐ</th>
-                <th>MỨC ẢNH HƯỞNG</th>
-                <th>TÍN HIỆU</th>
-                <th>CÁCH XỬ LÝ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r[0]}>
-                  {r.map((v, i) => (
-                    <td key={i}>{i === 1 ? <span className="impact-badge">{v}</span> : v}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <p className="economy-note">
-        <Leaf size={17} /> Kết hợp tín hiệu thị trường với biên lợi nhuận và mục tiêu kinh doanh của cửa hàng.
-      </p>
-    </>
-  )
-}
-
-function History({ products }: { products: Product[] }) {
-  return (
-    <div className="table-panel">
-      <div className="table-heading">
-        <div>
-          <h3>Lịch sử điều chỉnh giá</h3>
-          <p>Ghi nhận thay đổi giá gần đây trong cửa hàng.</p>
-        </div>
-        <button className="select-button">
-          30 ngày qua <ChevronDown size={14} />
-        </button>
-      </div>
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>SẢN PHẨM</th>
-              <th>GIÁ CŨ</th>
-              <th>GIÁ MỚI</th>
-              <th>THAY ĐỔI</th>
-              <th>THỜI GIAN</th>
-              <th>NGUYÊN NHÂN</th>
-              <th>NGƯỜI THỰC HIỆN</th>
-            </tr>
-          </thead>
-          <tbody>
-            {products.slice(0, 8).map((p, i) => {
-              const old = p.current * (i % 2 ? 0.96 : 0.93)
-              return (
-                <tr key={p.id}>
-                  <td>
-                    <div className="table-product">
-                      <img src={p.image} alt="" />
-                      <span>
-                        <b>{p.name}</b>
-                        <small>{p.id}</small>
-                      </span>
-                    </div>
-                  </td>
-                  <td>{money(old)}</td>
-                  <td>
-                    <b>{money(p.current)}</b>
-                  </td>
-                  <td>
-                    <span className="change-pill">
-                      +{((p.current / old) * 100 - 100).toFixed(1)}%
-                    </span>
-                  </td>
-                  <td>18/11/2025 · 09:12</td>
-                  <td>{i % 2 ? 'Nhu cầu thị trường' : 'Điều chỉnh theo mùa vụ'}</td>
-                  <td>Thùy Anh</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
   )
 }
 
@@ -2193,28 +1497,59 @@ function Reports({
   period,
   setPeriod,
   products,
+  orders,
   exportCsv,
 }: {
   period: string
   setPeriod: (v: string) => void
   products: Product[]
+  orders: Order[]
   exportCsv: () => void
 }) {
-  const data = categories.map((name, i) => ({ name, value: [46, 22, 16, 10, 6][i] })),
-    colors = ['#286747', '#87a083', '#c4b38b', '#a8b8a0', '#ded8c9']
+  const [meta, setMeta] = useState<ModelMeta | null>(null)
+  useEffect(() => {
+    api.meta().then(setMeta).catch(() => undefined)
+  }, [])
+  const colors = ['#286747', '#87a083', '#c4b38b', '#a8b8a0', '#ded8c9', '#b5654a', '#6f8fa8', '#8a6d1f']
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
+  const units = sum(products.map((p) => p.sales90 ?? 0))
+  const byCat = categories.map((name) => ({
+    name,
+    units: sum(products.filter((p) => p.category === name).map((p) => p.sales90 ?? 0)),
+  }))
+  const data = byCat.map((d) => ({ name: d.name, value: units ? Math.round((d.units / units) * 1000) / 10 : 0 }))
+  const valid = orders.filter((o) => o.status !== 'Đã hủy')
+  const days = period === '7 ngày qua' ? 7 : period === 'Tháng này' ? 28 : meta?.dates.length ?? 90
+  const weekly = meta
+    ? Array.from({ length: Math.ceil(meta.dates.length / 7) }, (_, w) => ({
+        d: `T${w + 1}`,
+        rev: Math.round(sum(meta.daily.sales.slice(w * 7, w * 7 + 7))),
+        price: Math.round(sum(meta.daily.demand.slice(w * 7, w * 7 + 7))),
+      })).slice(-Math.max(1, Math.ceil(days / 7)))
+    : []
+  const disc = meta
+    ? meta.dates.map((d, i) => ({ d: d.slice(5), price: meta.daily.mean_discount[i] })).slice(-days)
+    : []
+  const meanDisc = disc.length ? sum(disc.map((x) => x.price)) / disc.length : 1
+  const lost = meta ? 1 - sum(meta.daily.sales) / Math.max(sum(meta.daily.demand), 1e-9) : 0
+  const sims = (meta?.categories ?? []).slice(0, 3).map((c) => {
+    const st = c.certificate.find((w) => w.world === 'stat')!
+    const mx = Math.max(st.profit_v5, st.profit_fixed, 1e-9)
+    return { label: c.label, a: (st.profit_fixed / mx) * 90, b: (st.profit_v5 / mx) * 90, v: (st.profit_v5 / st.profit_fixed - 1) * 100 }
+  })
+  const vi = (x: number, d = 1) => x.toFixed(d).replace('.', ',')
   return (
     <>
       <Heading
         title="Báo cáo"
-        description="Đọc hiệu quả vận hành và tác động của chiến lược giá."
+        description="Số liệu bán thật FRN-50K, cầu khôi phục và kết quả mô phỏng của model V5."
         action={
           <div className="report-actions">
             <label className="select-button">
               <select value={period} onChange={(e) => setPeriod(e.target.value)}>
                 <option>7 ngày qua</option>
                 <option>Tháng này</option>
-                <option>Quý này</option>
-                <option>Năm nay</option>
+                <option>Toàn bộ 90 ngày</option>
               </select>
               <ChevronDown size={14} />
             </label>
@@ -2228,64 +1563,36 @@ function Reports({
         }
       />
       <div className="metrics-grid report-metrics">
-        <Metric
-          label="Tổng doanh thu"
-          value="842.500.000₫"
-          change="12,5%"
-          icon={TrendingUp}
-          tone="sage"
-          note="so với kỳ trước"
-        />
-        <Metric
-          label="Lợi nhuận gộp"
-          value="268.400.000₫"
-          change="15,2%"
-          icon={Activity}
-          tone="peach"
-          note="biên lợi nhuận 31,8%"
-        />
-        <Metric
-          label="Đơn hàng"
-          value="8.420"
-          change="8,3%"
-          icon={ShoppingBag}
-          tone="lilac"
-          note="trong kỳ đã chọn"
-        />
-        <Metric
-          label="Giá bán trung bình"
-          value="1.245.000₫"
-          change="4,6%"
-          icon={Tag}
-          tone="yellow"
-          note="so với kỳ trước"
-        />
+        <Metric label="Bán thật (sản phẩm đang bán)" value={Math.round(units).toLocaleString('vi-VN')} change="90 ngày" icon={TrendingUp} tone="sage" note="đơn vị, FRN-50K" />
+        <Metric label="Cầu bị mất do hết hàng" value={`${vi(lost * 100)}%`} change="CDL-H" icon={Activity} tone="peach" note="trên tổng cầu khôi phục" down />
+        <Metric label="Đơn hàng web" value={String(valid.length)} change={money(sum(valid.map((o) => o.totalAmount)))} icon={ShoppingBag} tone="lilac" note="lưu trong cơ sở dữ liệu" />
+        <Metric label="Mức giá thực tế TB" value={`δ = ${vi(meanDisc, 2)}`} change={period} icon={Tag} tone="yellow" note="giá bán / giá niêm yết" />
       </div>
       <div className="reports-chart-grid">
         <section className="panel report-revenue">
           <div className="panel-heading">
             <div>
-              <h3>Doanh thu & lợi nhuận</h3>
+              <h3>Bán thật & cầu khôi phục theo tuần</h3>
             </div>
             <span>{period}</span>
           </div>
           <div className="chart-legend">
             <span>
-              <i className="legend-dot revenue-dot" /> Doanh thu
+              <i className="legend-dot revenue-dot" /> Bán thật
             </span>
             <span>
-              <i className="legend-dot price-dot" /> Lợi nhuận
+              <i className="legend-dot price-dot" /> Cầu khôi phục
             </span>
           </div>
           <div className="report-chart">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={series}>
+              <BarChart data={weekly}>
                 <CartesianGrid stroke="#ebe9e0" strokeDasharray="3 5" vertical={false} />
                 <XAxis dataKey="d" />
-                <YAxis tickFormatter={(v: number) => `${v}tr`} />
+                <YAxis />
                 <Tooltip />
-                <Bar dataKey="rev" fill="#286747" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="price" fill="#d5b77e" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="rev" name="Bán thật" fill="#286747" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="price" name="Cầu khôi phục" fill="#d5b77e" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -2293,41 +1600,33 @@ function Reports({
         <section className="panel category-report">
           <div className="panel-heading">
             <div>
-              <h3>Theo danh mục</h3>
+              <h3>Theo nhóm hàng</h3>
             </div>
           </div>
           <div className="donut-wrap">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie
-                  data={data}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius="65%"
-                  outerRadius="90%"
-                  paddingAngle={3}
-                  stroke="none"
-                >
+                <Pie data={data} dataKey="value" nameKey="name" innerRadius="65%" outerRadius="90%" paddingAngle={3} stroke="none">
                   {data.map((d, i) => (
-                    <Cell key={d.name} fill={colors[i]} />
+                    <Cell key={d.name} fill={colors[i % colors.length]} />
                   ))}
                 </Pie>
                 <Tooltip />
               </PieChart>
             </ResponsiveContainer>
             <div className="donut-center">
-              <b>842,5</b>
-              <small>triệu đồng</small>
+              <b>{Math.round(units).toLocaleString('vi-VN')}</b>
+              <small>đơn vị bán</small>
             </div>
           </div>
           <div className="category-legend">
-            {data.slice(0, 4).map((d, i) => (
+            {data.slice(0, 6).map((d, i) => (
               <div key={d.name}>
                 <span>
-                  <i style={{ background: colors[i] }} />
+                  <i style={{ background: colors[i % colors.length] }} />
                   {d.name}
                 </span>
-                <b>{d.value}%</b>
+                <b>{vi(d.value)}%</b>
               </div>
             ))}
           </div>
@@ -2337,54 +1636,48 @@ function Reports({
         <section className="panel strategy-panel">
           <div className="panel-heading">
             <div>
-              <h3>Trước và sau khi áp dụng</h3>
+              <h3>Giá cố định → V5 (mô phỏng, seed tune)</h3>
             </div>
-            <span className="lift-pill">↗ +12,8%</span>
           </div>
-          {[
-            ['Doanh thu', 61, 78, '+12,8%'],
-            ['Biên lợi nhuận', 48, 63, '+8,4%'],
-            ['Tỷ lệ chuyển đổi', 56, 68, '+6,1%'],
-          ].map(([label, a, b, v]) => (
-            <div className="compare-row" key={String(label)}>
-              <span>{label}</span>
+          {sims.map((x) => (
+            <div className="compare-row" key={x.label}>
+              <span>{x.label}</span>
               <div className="compare-bars">
-                <i style={{ width: `${a}%` }} />
-                <b style={{ width: `${b}%` }} />
+                <i style={{ width: `${x.a}%` }} />
+                <b style={{ width: `${x.b}%` }} />
               </div>
-              <strong>{v}</strong>
+              <strong>{x.v >= 0 ? '+' : ''}{vi(x.v)}%</strong>
             </div>
           ))}
         </section>
         <section className="panel price-report">
           <div className="panel-heading">
             <div>
-              <h3>Biến động giá bán</h3>
+              <h3>Mức giá thực tế δ theo ngày</h3>
             </div>
-            <span className="trend-chip">↗ 4,6%</span>
           </div>
           <div className="mini-line-chart">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={series}>
+              <AreaChart data={disc}>
                 <CartesianGrid stroke="#ebe9e0" strokeDasharray="3 5" vertical={false} />
                 <XAxis dataKey="d" />
-                <YAxis hide />
+                <YAxis hide domain={[0.7, 1]} />
                 <Tooltip />
-                <Area dataKey="price" stroke="#b08a51" fill="#e9dcc0" />
+                <Area dataKey="price" name="δ trung bình" stroke="#b08a51" fill="#e9dcc0" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
           <div className="price-report-foot">
-            <span>Giá bán trung bình</span>
-            <b>1.245.000₫</b>
+            <span>δ trung bình</span>
+            <b>{vi(meanDisc, 3)}</b>
           </div>
         </section>
       </div>
       <div className="report-note">
         <Sparkles size={17} />
         <span>
-          <b>Hiệu quả chiến lược giá tích cực</b>
-          <small>Doanh thu tăng 12,8% sau khi áp dụng định giá động.</small>
+          <b>Nguồn số liệu</b>
+          <small>{meta ? meta.meta.source : 'FreshRetailNet-50K'} · lợi nhuận mô phỏng ở thế giới dừng của từng nhóm.</small>
         </span>
         <span>{products.length} sản phẩm đang theo dõi</span>
       </div>

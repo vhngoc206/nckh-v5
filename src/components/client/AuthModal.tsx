@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
-import { X, Sparkles } from 'lucide-react'
+import { X } from 'lucide-react'
 import type { UserProfile } from '../../types'
+import { api, setToken } from '../../api'
 
 interface AuthModalProps {
   isOpen: boolean
@@ -20,10 +21,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [phone, setPhone] = useState('')
   const [address, setAddress] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   if (!isOpen) return null
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
@@ -31,33 +33,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setError('Vui lòng nhập đầy đủ email và mật khẩu')
       return
     }
-
     if (isRegister && !name) {
       setError('Vui lòng nhập họ và tên của bạn')
       return
     }
-
-    const loggedUser: UserProfile = {
-      name: isRegister ? name.trim() : name.trim() || 'Nguyễn Khách Hàng',
-      email: email.trim(),
-      phone: phone.trim() || '0912 345 678',
-      address: address.trim() || 'Số 12, Phố Cầu Giấy, Hà Nội',
+    if (isRegister && password.length < 6) {
+      setError('Mật khẩu cần ít nhất 6 ký tự')
+      return
     }
 
-    onLoginSuccess(loggedUser)
-    onClose()
-  }
-
-  // Quick demo login
-  const handleQuickDemoLogin = () => {
-    const demoUser: UserProfile = {
-      name: 'Ngọc Ngân',
-      email: 'ngocngan@gmail.com',
-      phone: '0912 345 678',
-      address: 'Số 45, Đường Lê Duẩn, Quận 1, TP. Hồ Chí Minh',
+    setBusy(true)
+    try {
+      const out = isRegister
+        ? await api.register({ name: name.trim(), email: email.trim(), password, phone: phone.trim(), address: address.trim() })
+        : await api.login(email.trim(), password)
+      setToken(out.token)
+      setPassword('')
+      onLoginSuccess(out.user)
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không kết nối được máy chủ')
+    } finally {
+      setBusy(false)
     }
-    onLoginSuccess(demoUser)
-    onClose()
   }
 
   return (
@@ -228,22 +226,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="submit"
             className="button button-primary"
             style={{ width: '100%', height: '40px', marginTop: '8px' }}
+            disabled={busy}
           >
-            {isRegister ? 'Đăng ký ngay' : 'Đăng nhập'}
+            {busy ? 'Đang xử lý…' : isRegister ? 'Đăng ký ngay' : 'Đăng nhập'}
           </button>
         </form>
 
-        {/* Demo 1-click button for presentation */}
-        <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid #eee' }}>
-          <button
-            type="button"
-            className="button button-outline"
-            style={{ width: '100%', height: '36px', fontSize: '12px', color: 'var(--forest)' }}
-            onClick={handleQuickDemoLogin}
-          >
-            <Sparkles size={14} /> Đăng nhập nhanh tài khoản mẫu (Demo)
-          </button>
-        </div>
       </div>
     </div>
   )

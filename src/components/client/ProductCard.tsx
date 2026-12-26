@@ -62,10 +62,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         <div className="card-rating-row">
           <Star size={13} />
-          <b>{product.rating ?? 4.8}</b>
-          <span>({product.reviewCount ?? 20})</span>
+          {product.rating ? (
+            <>
+              <b>{product.rating}</b>
+              <span>({product.reviewCount})</span>
+            </>
+          ) : (
+            <span>Chưa có đánh giá</span>
+          )}
           <span style={{ marginLeft: 'auto', color: product.stock < 10 ? '#bd5338' : '#68836a' }}>
-            {product.stock < 10 ? `Còn ${product.stock}` : `Còn hàng`}
+            {product.stock <= 0 ? 'Hết hàng' : product.stock < 10 ? `Còn ${product.stock}` : `Còn hàng`}
           </span>
         </div>
 

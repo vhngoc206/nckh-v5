@@ -1,7 +1,22 @@
 export type Page = 'overview' | 'pricing' | 'products' | 'reports' | 'orders' | 'settings' | 'help'
 export type ClientPage = 'home' | 'catalog' | 'bestsellers' | 'recommended' | 'about' | 'contact'
 
-export type Category = 'Nội thất' | 'Thời trang' | 'Gia dụng' | 'Văn phòng' | 'Khác'
+// Danh mục lấy từ dữ liệu thật FRN-50K (mã nhóm hàng đã ẩn danh), ví dụ 'Nhóm hàng 29'
+export type Category = string
+
+export interface V5Info {
+  delta: number            // δ* = giá bán / giá niêm yết do V5 khuyến nghị
+  mode: 'hoc' | 'gia_co_dinh'
+  Q: number                // lượng đặt hàng PN-KM
+  critical_ratio: number
+  expected_demand: number
+  expected_profit_rel: number
+  A_d: [number, number]    // tập giá được phép (CT7)
+  gamma: number
+  gamma_CI: [number, number]
+  certified: boolean
+  price: number            // giá tiền tương ứng δ*
+}
 
 export interface Product {
   id: string
@@ -16,7 +31,11 @@ export interface Product {
   specs?: { label: string; value: string }[]
   rating?: number
   reviewCount?: number
-  badge?: string
+  badge?: string | null
+  ratio?: number           // δ đang áp dụng
+  sales90?: number
+  stockoutDays?: number
+  v5?: V5Info
 }
 
 export interface SettingsData {
@@ -70,8 +89,10 @@ export interface Review {
 }
 
 export interface UserProfile {
+  id?: number
   name: string
   email: string
   phone: string
   address: string
+  role?: 'customer' | 'admin'
 }

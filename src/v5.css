@@ -1,0 +1,34 @@
+/* Trang Định giá động · Model V5 */
+.v5-alert{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#fbeee6;color:#8a3b1f;font-size:13px}
+.v5-muted{color:#7b8379;font-size:11px;font-weight:400}
+.v5-block{display:block;margin-top:2px}
+.v5-good{color:#2f6b4f}
+.v5-warn{color:#a4552c}
+.v5-table td{vertical-align:top}
+.v5-row{cursor:pointer}
+.v5-row:hover td{background:#f7f5ef}
+.change-pill.v5-down{background:#fbeee6;color:#a4552c}
+.v5-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.v5-ok{background:#e4f1e1;color:#286747}
+.v5-hold{background:#f2efe7;color:#6f6a5c}
+.v5-cert{display:grid;gap:2px;margin-top:6px;font-size:11px;white-space:nowrap}
+.v5-note{font-size:11px;color:#7b8379;margin:10px 2px 0}
+.v5-formulas{margin-top:14px;padding:16px 18px;border:1px solid #e6e2d8;border-radius:14px;background:#fff}
+.v5-formulas h3{margin:0 0 8px;font-size:16px}
+.v5-formulas ol{margin:0;padding-left:18px;display:grid;gap:6px;font-size:13px;line-height:1.55;color:#3c463d}
+.v5-chart-panel{padding-bottom:12px}
+.v5-chart{height:280px;padding:0 10px}
+.v5-panel{width:min(860px,100%)}
+.v5-panel .modal-heading p{margin:4px 0 0}
+.v5-whatif{margin-top:12px;padding:12px 14px;border-radius:12px;background:#f7f5ef;font-size:13px}
+.v5-whatif label{display:grid;gap:6px}
+.v5-whatif input[type=range]{width:100%;accent-color:#2f6b4f}
+.v5-whatif-grid{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px}
+.v5-whatif p{margin:10px 0 0}
+.data-source-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#e4f1e1;color:#286747;font-size:11px;font-weight:600}
+@media(max-width:650px){
+  .v5-chart{height:220px;padding:0}
+  .v5-table th,.v5-table td{font-size:11px}
+  .v5-whatif-grid{display:grid;grid-template-columns:1fr 1fr}
+  .table-heading{flex-wrap:wrap;gap:8px}
+}

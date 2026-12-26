@@ -1,0 +1,37 @@
+# Dựng model V5 trên dữ liệu thật FreshRetailNet-50K (tải từ Hugging Face) và commit kết quả vào nhánh.
+# Chạy tay: tab Actions → "Dựng model V5" → Run workflow.
+name: Dựng model V5 (FRN-50K)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/v5-backend]
+    paths: ['model/**']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: model/requirements-build.txt
+      - uses: actions/cache@v4
+        with:
+          path: data_cache
+          key: frn50k-parquet-v1
+      - run: pip install -r model/requirements-build.txt
+      - run: python -m model.build_v5 --cache data_cache --out backend/app/data --boot 50
+      - name: Commit kết quả
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add backend/app/data/v5_model.json
+          git diff --cached --quiet || git commit -m "model: dựng lại V5 trên FRN-50K"
+          git push

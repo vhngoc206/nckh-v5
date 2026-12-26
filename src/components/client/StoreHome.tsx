@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import type { Product, ClientPage } from '../../types'
 import { ProductCard } from './ProductCard'
-import { categories, money } from '../../data/mockData'
+import { categoriesOf, money } from '../../data/mockData'
 
 interface StoreHomeProps {
   products: Product[]
@@ -35,11 +35,15 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
   setCurrentPage,
 }) => {
   // AI Recommended products
-  const aiRecommended = products.slice(0, 3)
+  const discounted = [...products]
+    .filter((p) => p.v5 && p.v5.certified && p.v5.delta < 1)
+    .sort((a, b) => a.v5!.delta - b.v5!.delta || (b.sales90 ?? 0) - (a.sales90 ?? 0))
+  const aiRecommended = (discounted.length ? discounted : products).slice(0, 3)
 
   // Bestsellers
-  const bestsellers = products
-    .filter((p) => p.stock > 0 && (p.badge === 'Bán chạy' || p.current < p.base || p.stock < 15))
+  const bestsellers = [...products]
+    .filter((p) => p.stock > 0)
+    .sort((a, b) => (b.sales90 ?? 0) - (a.sales90 ?? 0))
     .slice(0, 4)
 
   // Filtered products for main catalog grid
@@ -54,15 +58,15 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
       <section className="client-hero">
         <div className="client-hero-content">
           <span className="hero-tag">
-            <Sparkles size={14} /> BỘ SƯU TẬP KHÔNG GIAN SỐNG 2026
+            <Sparkles size={14} /> HÀNG TƯƠI · ĐỊNH GIÁ BẰNG MODEL V5
           </span>
           <h1 className="client-hero-title">
-            Nơi mọi thứ <em>dịu lại</em> và bắt đầu.
+            Hàng tươi mỗi ngày, <em>giá vừa</em> đúng lúc.
           </h1>
           <p className="client-hero-desc">
-            Tuyển chọn những thiết kế nội thất và đồ gia dụng tinh giản, kết hợp
-            thuật toán định giá động tối ưu giúp bạn tận hưởng chất lượng tốt
-            nhất với chi phí hợp lý nhất.
+            Sản phẩm là các chuỗi bán thật trong bộ dữ liệu FreshRetailNet-50K. Giá và lượng
+            nhập mỗi ngày do model V5 của nhóm NCKH khuyến nghị: khôi phục cầu bị che khi hết
+            hàng, ước lượng độ co giãn và chỉ giảm giá khi đã được chứng nhận an toàn.
           </p>
           <div className="hero-actions">
             <button
@@ -85,8 +89,8 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
           <div className="hero-nckh-badge">
             <Sparkles size={22} color="#174b35" />
             <div>
-              <b>Mô hình Định giá Động</b>
-              <small>Tối ưu cung-cầu thời gian thực</small>
+              <b>Model V5 · FRN-50K</b>
+              <small>Giá + lượng đặt hàng hàng tươi</small>
             </div>
           </div>
         </div>
@@ -108,8 +112,8 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
             <ShieldCheck size={22} />
           </div>
           <div className="feature-info">
-            <b>Chính hãng 100%</b>
-            <small>Bảo hành điện tử 24 tháng</small>
+            <b>Dữ liệu thật</b>
+            <small>Dữ liệu bán thật, không dựng mẫu</small>
           </div>
         </div>
         <div className="feature-box">
@@ -117,8 +121,8 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
             <RotateCcw size={22} />
           </div>
           <div className="feature-info">
-            <b>Đổi trả trong 30 ngày</b>
-            <small>Thủ tục nhanh gọn, miễn phí</small>
+            <b>Tươi trong ngày</b>
+            <small>Đặt hàng theo PN-KM, hạn chế tồn dư</small>
           </div>
         </div>
         <div className="feature-box">
@@ -135,12 +139,12 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
       {/* AI Recommendation Engine Block */}
       <section className="ai-recommend-container">
         <span className="ai-badge-header">
-          <Sparkles size={14} /> NCKH RECOMMENDATION ENGINE
+          <Sparkles size={14} /> MODEL V5 · ĐỀ XUẤT GIÁ
         </span>
-        <h2 className="ai-header-title">Sản phẩm Đề xuất dành riêng cho bạn</h2>
+        <h2 className="ai-header-title">Đang có giá tốt theo model V5</h2>
         <p className="ai-header-sub">
-          Mô hình kết hợp phân tích hành vi người dùng và thuật toán định giá động
-          để đề xuất những sản phẩm có mức giá tối ưu và độ phù hợp cao nhất.
+          Những sản phẩm mà model V5 đang khuyến nghị giảm giá: nhóm hàng có độ co giãn
+          đủ lớn và đã qua chứng nhận an toàn trên mô phỏng.
         </p>
 
         <div className="ai-cards-grid">
@@ -154,11 +158,11 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
               <div className="ai-card-info">
                 <span className="ai-card-reason">
                   <CheckCircle2 size={12} style={{ display: 'inline', marginRight: '4px' }} />
-                  {idx === 0
-                    ? 'Phù hợp phòng khách hiện đại'
-                    : idx === 1
-                    ? 'Giá tối ưu theo mùa vụ'
-                    : 'Độ hài lòng 98% từ người mua'}
+                  {p.v5
+                    ? p.v5.delta < 1
+                      ? `V5 đề xuất giảm còn ${Math.round(p.v5.delta * 100)}% giá · γ = ${p.v5.gamma.toFixed(2)}`
+                      : `V5 giữ giá niêm yết · γ = ${p.v5.gamma.toFixed(2)}`
+                    : `Gợi ý #${idx + 1}`}
                 </span>
                 <b>{p.name}</b>
                 <div className="ai-card-price-row">
@@ -199,8 +203,8 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
             >
               <Flame size={14} /> XU HƯỚNG MUA SẮM
             </span>
-            <h2>Sản phẩm Bán chạy nhất tuần</h2>
-            <p>Những thiết kế được yêu thích và đặt hàng nhiều nhất.</p>
+            <h2>Bán chạy nhất 90 ngày</h2>
+            <p>Xếp theo lượng bán thật trong FreshRetailNet-50K.</p>
           </div>
           <button
             className="link-button"
@@ -229,7 +233,7 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
         <div className="client-section-heading">
           <div>
             <h2>Tất cả sản phẩm</h2>
-            <p>Khám phá bộ sưu tập đa dạng các sản phẩm phục vụ cuộc sống tiện nghi.</p>
+            <p>Mỗi sản phẩm là một chuỗi cửa hàng × mã hàng thật, nhóm theo danh mục đã ẩn danh.</p>
           </div>
           <button
             className="link-button"
@@ -247,7 +251,7 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
           >
             Tất cả ({products.length})
           </button>
-          {categories.map((cat) => (
+          {categoriesOf(products).map((cat) => (
             <button
               key={cat}
               className={`category-pill-btn ${selectedCategory === cat ? 'active' : ''}`}

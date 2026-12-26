@@ -327,9 +327,12 @@
 }
 .client-hero-bg {
   position: relative;
-  background-image: url('https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1200&q=85');
-  background-size: cover;
-  background-position: center;
+  background:
+    radial-gradient(circle at 30% 35%, #f4c84255 0 14%, transparent 15%),
+    radial-gradient(circle at 68% 58%, #bd533844 0 18%, transparent 19%),
+    radial-gradient(circle at 42% 76%, #2f6b4f55 0 16%, transparent 17%),
+    radial-gradient(circle at 78% 24%, #87a08366 0 12%, transparent 13%),
+    linear-gradient(135deg, #dfe9d6, #f3ead9);
 }
 .hero-nckh-badge {
   position: absolute;
@@ -1541,4 +1544,27 @@
     gap: 10px;
     text-align: center;
   }
+}
+
+/* ---- Điện thoại: không tràn ngang, header gọn ---- */
+@media (max-width: 680px) {
+  html, body { overflow-x: hidden; }
+  .client-top-announce { padding: 7px 14px; font-size: 11px; gap: 8px; }
+  .announce-hotline { display: none; }
+  .client-nav-container { padding-left: 14px !important; padding-right: 14px !important; gap: 8px !important; }
+  .client-actions { gap: 6px; }
+  .client-action-btn { width: 36px; height: 36px; }
+  .client-user-btn { padding: 5px; }
+  .client-user-btn .user-btn-label { display: none; }
+  .client-main { padding: 14px 14px 48px; }
+  .client-hero { grid-template-columns: minmax(0, 1fr); }
+  .client-hero-content { padding: 26px 20px; }
+  .hero-tag { letter-spacing: .6px; font-size: 10px; }
+  .client-hero-desc { font-size: 14px; }
+  .hero-actions { flex-wrap: wrap; gap: 10px; }
+  .hero-actions .button { flex: 1 1 100%; justify-content: center; }
+  .client-hero-bg { min-height: 120px; }
+  .hero-nckh-badge { left: 16px; right: 16px; bottom: 14px; }
+  .client-product-grid { gap: 10px; }
+  .ai-card-item { min-width: 0; }
 }

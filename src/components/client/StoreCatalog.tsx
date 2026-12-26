@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react'
 import { RotateCcw, Package } from 'lucide-react'
 import type { Product } from '../../types'
 import { ProductCard } from './ProductCard'
-import { categories, money } from '../../data/mockData'
+import { categoriesOf, money } from '../../data/mockData'
 
 interface StoreCatalogProps {
   products: Product[]
@@ -124,7 +124,7 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
                 <span>Tất cả</span>
                 <span className="filter-count">({products.length})</span>
               </label>
-              {categories.map((c) => (
+              {categoriesOf(products).map((c) => (
                 <label key={c} className="filter-label-row">
                   <input
                     type="radio"

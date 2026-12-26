@@ -1,0 +1,17 @@
+# Render Blueprint: New + → Blueprint → chọn repo này, nhánh feature/v5-backend
+services:
+  - type: web
+    name: shopmart-v5
+    runtime: docker
+    plan: free
+    branch: feature/v5-backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL        # chuỗi kết nối Postgres của Neon/Supabase (dán trên Render, không đưa vào repo)
+        sync: false
+      - key: JWT_SECRET          # Render tự sinh khóa ngẫu nhiên
+        generateValue: true
+      - key: ADMIN_EMAIL         # email tài khoản quản trị
+        sync: false
+      - key: ADMIN_PASSWORD      # mật khẩu quản trị (bạn tự đặt trên Render)
+        sync: false

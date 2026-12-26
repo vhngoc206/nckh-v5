@@ -1,0 +1,361 @@
+"""API ShopMart × Model V5 (FastAPI). Phục vụ luôn giao diện React đã build (dist/) để chỉ cần một link web."""
+from __future__ import annotations
+
+import os, random, string
+from datetime import timezone
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from . import v5
+from .db import Order, PriceChange, ProductState, Review, SessionLocal, User, init_db, now
+from .security import admin_user, check_pw, current_user, ensure_admin, get_db, hash_pw, make_token
+
+app = FastAPI(title="ShopMart × Model V5", version="1.0")
+app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
+                   allow_methods=["*"], allow_headers=["*"])
+
+VOUCHERS = {"NCKH2026": (15, 500000), "FREESHIP": (0, 35000), "WELCOME10": (10, 200000)}
+STATUSES = ["Chờ xác nhận", "Đang giao", "Đã hoàn thành", "Đã hủy"]
+
+
+@app.on_event("startup")
+def _startup():
+    init_db()
+    with SessionLocal() as db:
+        ensure_admin(db)
+
+
+# ------------------------------------------------------------------ tiện ích
+def need_model() -> dict:
+    m = v5.model()
+    if m is None:
+        raise HTTPException(503, "Chưa có kết quả model V5 (chạy model/build_v5.py để dựng từ FRN-50K)")
+    return m
+
+
+def products_by_id() -> dict[str, dict]:
+    return {p["id"]: p for p in need_model()["products"]}
+
+
+def states(db: Session) -> dict[str, ProductState]:
+    return {s.product_id: s for s in db.query(ProductState).all()}
+
+
+def get_state(db: Session, p: dict) -> ProductState:
+    s = db.get(ProductState, p["id"])
+    if s is None:
+        s = ProductState(product_id=p["id"], current_ratio=p["stats"]["last_discount"] or 1.0, stock=int(round(p["v5"]["Q"])))
+        db.add(s); db.flush()
+    return s
+
+
+def ratings(db: Session) -> dict[str, tuple[float, int]]:
+    rows = db.query(Review.product_id, func.avg(Review.rating), func.count(Review.id)).group_by(Review.product_id).all()
+    return {pid: (round(float(a), 1), int(n)) for pid, a, n in rows}
+
+
+def user_out(u: User) -> dict:
+    return dict(id=u.id, name=u.name, email=u.email, phone=u.phone, address=u.address, role=u.role)
+
+
+def order_out(o: Order) -> dict:
+    t = o.created_at if o.created_at.tzinfo else o.created_at.replace(tzinfo=timezone.utc)
+    return dict(id=o.code, createdAt=t.astimezone().strftime("%d/%m/%Y %H:%M"), items=o.items, subtotal=o.subtotal,
+                discount=o.discount, shippingFee=o.shipping_fee, totalAmount=o.total, customerName=o.customer_name,
+                phone=o.phone, email=o.email, address=o.address, notes=o.notes, paymentMethod=o.payment_method,
+                status=o.status)
+
+
+# ------------------------------------------------------------------ đăng nhập
+class RegisterIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=6, max_length=128)
+    phone: str = ""
+    address: str = ""
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class ProfileIn(BaseModel):
+    name: str | None = None
+    phone: str | None = None
+    address: str | None = None
+
+
+@app.post("/api/auth/register")
+def register(body: RegisterIn, db: Session = Depends(get_db)):
+    email = body.email.strip().lower()
+    if "@" not in email:
+        raise HTTPException(400, "Email không hợp lệ")
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(409, "Email này đã có tài khoản, hãy đăng nhập")
+    u = User(email=email, name=body.name.strip(), phone=body.phone.strip(), address=body.address.strip(),
+             password_hash=hash_pw(body.password), role="customer")
+    db.add(u); db.commit()
+    return dict(token=make_token(u), user=user_out(u))
+
+
+@app.post("/api/auth/login")
+def login(body: LoginIn, db: Session = Depends(get_db)):
+    u = db.query(User).filter(User.email == body.email.strip().lower()).first()
+    if u is None or not check_pw(body.password, u.password_hash):
+        raise HTTPException(401, "Sai email hoặc mật khẩu")
+    return dict(token=make_token(u), user=user_out(u))
+
+
+@app.get("/api/auth/me")
+def me(u: User = Depends(current_user)):
+    return user_out(u)
+
+
+@app.patch("/api/auth/me")
+def update_me(body: ProfileIn, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    u = db.merge(u)
+    for k in ("name", "phone", "address"):
+        if getattr(body, k) is not None:
+            setattr(u, k, getattr(body, k).strip())
+    db.commit()
+    return user_out(u)
+
+
+# ------------------------------------------------------------------ sản phẩm & dữ liệu thật
+@app.get("/api/health")
+def health():
+    m = v5.model()
+    return dict(ok=True, model=bool(m), db=SessionLocal.kw["bind"].dialect.name,
+                built_at=m["meta"]["built_at"] if m else None)
+
+
+@app.get("/api/meta")
+def meta():
+    m = need_model()
+    return dict(meta={k: v for k, v in m["meta"].items() if k != "dates"}, dates=m["meta"]["dates"],
+                categories=[dict({k: v for k, v in c.items() if k != "world"}, label=v5.cat_label(c["category"]))
+                            for c in m["categories"]],
+                daily=m["daily"])
+
+
+@app.get("/api/products")
+def list_products(db: Session = Depends(get_db)):
+    st, rt = states(db), ratings(db)
+    return [v5.to_ui(p, st.get(p["id"]), rt.get(p["id"])) for p in need_model()["products"]]
+
+
+@app.get("/api/products/{pid}/history")
+def product_history(pid: str):
+    p = products_by_id().get(pid)
+    if p is None:
+        raise HTTPException(404, "Không có sản phẩm")
+    return dict(dates=need_model()["meta"]["dates"], **p["history"], stats=p["stats"], v5=p["v5"])
+
+
+@app.get("/api/img/{pid}.svg")
+def product_image(pid: str):
+    p = products_by_id().get(pid)
+    if p is None:
+        raise HTTPException(404)
+    return Response(v5.product_svg(p), media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/api/v5/whatif")
+def whatif(product: str, delta: float):
+    p = products_by_id().get(product)
+    if p is None:
+        raise HTTPException(404, "Không có sản phẩm")
+    if not 0.5 <= delta <= 1.0:
+        raise HTTPException(400, "δ phải trong [0,5; 1]")
+    out = v5.whatif(p, delta); out["price"] = v5.price_of(p["base_price"], delta)
+    return out
+
+
+# ------------------------------------------------------------------ đánh giá
+class ReviewIn(BaseModel):
+    productId: str
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(default="", max_length=2000)
+
+
+def review_out(r: Review) -> dict:
+    return dict(id=str(r.id), productId=r.product_id, author=r.author, rating=r.rating,
+                date=r.created_at.strftime("%d/%m/%Y"), comment=r.comment)
+
+
+@app.get("/api/reviews")
+def list_reviews(db: Session = Depends(get_db)):
+    return [review_out(r) for r in db.query(Review).order_by(Review.id.desc()).limit(500)]
+
+
+@app.post("/api/reviews")
+def add_review(body: ReviewIn, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    if body.productId not in products_by_id():
+        raise HTTPException(404, "Không có sản phẩm")
+    r = Review(product_id=body.productId, user_id=u.id, author=u.name, rating=body.rating, comment=body.comment.strip())
+    db.add(r); db.commit()
+    return review_out(r)
+
+
+# ------------------------------------------------------------------ đơn hàng
+class OrderItemIn(BaseModel):
+    productId: str
+    quantity: int = Field(ge=1, le=999)
+
+
+class OrderIn(BaseModel):
+    items: list[OrderItemIn] = Field(min_length=1)
+    customerName: str = Field(min_length=1)
+    phone: str = Field(min_length=3)
+    email: str = ""
+    address: str = Field(min_length=3)
+    notes: str = ""
+    paymentMethod: str = "cod"
+    voucher: str | None = None
+
+
+@app.post("/api/orders")
+def place_order(body: OrderIn, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Giá và tổng tiền tính lại ở server theo giá đang áp dụng; trừ tồn kho trong cùng giao dịch."""
+    P, rt = products_by_id(), ratings(db); items, subtotal = [], 0
+    for it in body.items:
+        p = P.get(it.productId)
+        if p is None:
+            raise HTTPException(404, f"Không có sản phẩm {it.productId}")
+        s = get_state(db, p)
+        if not s.active:
+            raise HTTPException(409, "Sản phẩm đang tạm ẩn")
+        if s.stock < it.quantity:
+            raise HTTPException(409, f"{v5.cat_label(p['category'])} · SP {p['product_id']} chỉ còn {s.stock}")
+        s.stock -= it.quantity; s.updated_at = now()
+        ui = v5.to_ui(p, s, rt.get(p["id"])); subtotal += ui["current"]*it.quantity
+        items.append(dict(product={k: ui[k] for k in ("id", "name", "category", "image", "base", "current", "stock", "status")},
+                          quantity=it.quantity))
+    pct, cap = VOUCHERS.get((body.voucher or "").upper(), (0, 0))
+    discount = min(cap, subtotal*pct/100) if pct else 0
+    ship = 0 if subtotal >= 1_000_000 or (body.voucher or "").upper() == "FREESHIP" else 35000
+    code = "SM-" + "".join(random.choices(string.digits, k=6))
+    while db.query(Order).filter(Order.code == code).first():
+        code = "SM-" + "".join(random.choices(string.digits, k=6))
+    o = Order(code=code, user_id=u.id, items=items, subtotal=subtotal, discount=discount, shipping_fee=ship,
+              total=max(0, subtotal - discount + ship), customer_name=body.customerName.strip(), phone=body.phone.strip(),
+              email=(body.email or u.email).strip(), address=body.address.strip(), notes=body.notes.strip(),
+              payment_method=body.paymentMethod if body.paymentMethod in ("cod", "vietqr", "momo") else "cod")
+    db.add(o); db.commit()
+    return order_out(o)
+
+
+@app.get("/api/orders/mine")
+def my_orders(u: User = Depends(current_user), db: Session = Depends(get_db)):
+    return [order_out(o) for o in db.query(Order).filter(Order.user_id == u.id).order_by(Order.id.desc())]
+
+
+# ------------------------------------------------------------------ quản trị
+class StatusIn(BaseModel):
+    status: str
+
+
+class ProductPatch(BaseModel):
+    current: int | None = None          # giá bán (đ)
+    stock: int | None = Field(default=None, ge=0)
+    status: str | None = None
+
+
+@app.get("/api/admin/orders")
+def all_orders(_: User = Depends(admin_user), db: Session = Depends(get_db)):
+    return [order_out(o) for o in db.query(Order).order_by(Order.id.desc()).limit(1000)]
+
+
+@app.patch("/api/admin/orders/{code}")
+def set_order_status(code: str, body: StatusIn, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    o = db.query(Order).filter(Order.code == code).first()
+    if o is None:
+        raise HTTPException(404, "Không có đơn")
+    if body.status not in STATUSES:
+        raise HTTPException(400, "Trạng thái không hợp lệ")
+    if body.status == "Đã hủy" and o.status != "Đã hủy":          # hoàn tồn kho
+        for it in o.items:
+            s = db.get(ProductState, it["product"]["id"])
+            if s:
+                s.stock += it["quantity"]
+    o.status = body.status; db.commit()
+    return order_out(o)
+
+
+def _apply(db: Session, p: dict, ratio: float, stock: int, source: str, uid: int):
+    s = get_state(db, p)
+    db.add(PriceChange(product_id=p["id"], old_ratio=s.current_ratio, new_ratio=ratio, old_stock=s.stock, new_stock=stock,
+                       source=source, user_id=uid))
+    s.current_ratio, s.stock, s.updated_at = ratio, stock, now()
+
+
+@app.post("/api/admin/products/{pid}/apply-v5")
+def apply_v5(pid: str, u: User = Depends(admin_user), db: Session = Depends(get_db)):
+    p = products_by_id().get(pid)
+    if p is None:
+        raise HTTPException(404, "Không có sản phẩm")
+    _apply(db, p, p["v5"]["delta"], int(round(p["v5"]["Q"])), "V5", u.id); db.commit()
+    return v5.to_ui(p, db.get(ProductState, pid), ratings(db).get(pid))
+
+
+@app.post("/api/admin/apply-v5-all")
+def apply_v5_all(u: User = Depends(admin_user), db: Session = Depends(get_db)):
+    for p in need_model()["products"]:
+        _apply(db, p, p["v5"]["delta"], int(round(p["v5"]["Q"])), "V5", u.id)
+    db.commit()
+    return list_products(db)
+
+
+@app.patch("/api/admin/products/{pid}")
+def patch_product(pid: str, body: ProductPatch, u: User = Depends(admin_user), db: Session = Depends(get_db)):
+    p = products_by_id().get(pid)
+    if p is None:
+        raise HTTPException(404, "Không có sản phẩm")
+    s = get_state(db, p)
+    ratio = s.current_ratio if body.current is None else max(0.3, min(1.5, body.current/p["base_price"]))
+    _apply(db, p, ratio, s.stock if body.stock is None else body.stock, "thủ công", u.id)
+    if body.status is not None:
+        s.active = body.status != "Tạm ẩn"
+    db.commit()
+    return v5.to_ui(p, s, ratings(db).get(pid))
+
+
+@app.get("/api/admin/price-history")
+def price_history(_: User = Depends(admin_user), db: Session = Depends(get_db)):
+    P = products_by_id(); out = []
+    for c in db.query(PriceChange).order_by(PriceChange.id.desc()).limit(300):
+        p = P.get(c.product_id)
+        if p:
+            out.append(dict(id=c.id, productId=c.product_id, name=f"{v5.cat_label(p['category'])} · SP {p['product_id']}",
+                            oldPrice=v5.price_of(p["base_price"], c.old_ratio), newPrice=v5.price_of(p["base_price"], c.new_ratio),
+                            oldRatio=c.old_ratio, newRatio=c.new_ratio, oldStock=c.old_stock, newStock=c.new_stock,
+                            source=c.source, at=c.created_at.strftime("%d/%m/%Y %H:%M")))
+    return out
+
+
+@app.get("/api/admin/stats")
+def admin_stats(_: User = Depends(admin_user), db: Session = Depends(get_db)):
+    orders = db.query(Order).filter(Order.status != "Đã hủy").all()
+    return dict(orders=len(orders), revenue=float(sum(o.total for o in orders)), customers=db.query(User).filter(User.role == "customer").count())
+
+
+# ------------------------------------------------------------------ giao diện React
+DIST = os.environ.get("STATIC_DIR", os.path.join(os.path.dirname(__file__), "..", "..", "dist"))
+if os.path.isdir(DIST):
+    app.mount("/assets", StaticFiles(directory=os.path.join(DIST, "assets")), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        f = os.path.join(DIST, path)
+        if path and os.path.isfile(f) and os.path.realpath(f).startswith(os.path.realpath(DIST)):
+            return FileResponse(f)
+        return FileResponse(os.path.join(DIST, "index.html"))

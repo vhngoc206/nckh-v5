@@ -54,16 +54,16 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
       <div className="client-top-announce">
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Sparkles size={14} color="#f4c842" />
-          <span>Hệ thống Thương mại điện tử ShopMart tích hợp Mô hình Định giá động & Gợi ý (NCKH)</span>
+          <span className="announce-text">ShopMart × Model V5 — dữ liệu bán thật FreshRetailNet-50K (NCKH)</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <span>Hotline: 1800 1234</span>
+          <span className="announce-hotline">Hotline: 1800 1234</span>
           <button
             onClick={onSwitchToAdmin}
             className="admin-mode-pill"
-            title="Chuyển sang trang Quản trị viên của bạn Thùy Anh"
+            title="Trang quản trị (cần tài khoản quản trị)"
           >
-            <LayoutDashboard size={13} /> Không gian Quản trị Admin
+            <LayoutDashboard size={13} /> <span className="admin-pill-text">Quản trị</span>
           </button>
         </div>
       </div>
@@ -163,7 +163,7 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
                   <span className="user-avatar-circle">
                     {user.name.charAt(0).toUpperCase()}
                   </span>
-                  <span>{user.name.split(' ').pop()}</span>
+                  <span className="user-btn-label">{user.name.split(' ').pop()}</span>
                 </button>
                 {userMenuOpen && (
                   <div
@@ -229,7 +229,7 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
             ) : (
               <button className="client-user-btn" onClick={openAuth}>
                 <User size={16} />
-                <span>Đăng nhập</span>
+                <span className="user-btn-label">Đăng nhập</span>
               </button>
             )}
 
