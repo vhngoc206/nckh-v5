@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from 'react'
-import { ArrowRight, BadgePercent, Clock3, Copy, RefreshCcw, ShieldCheck, Truck, Wallet } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { ArrowRight, ArrowUpRight, Check, ChefHat, Copy, Plus, RefreshCcw, ShieldCheck, Truck, Wallet } from 'lucide-react'
 import type { ClientPage, Product } from '../../types'
 import { ProductCard } from './ProductCard'
-import { categoriesOf } from '../../data/mockData'
+import { categoriesOf, money } from '../../data/mockData'
 
 interface StoreHomeProps {
   products: Product[]
@@ -15,10 +15,71 @@ interface StoreHomeProps {
   setCurrentPage: (page: ClientPage) => void
 }
 
+// Ảnh chụp thật từ Unsplash (giấy phép miễn phí)
+const photo = (id: string, w: number, h: number) =>
+  `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&h=${h}&q=78`
+
+const SLIDES = [
+  {
+    img: '1488459716781-31db52582fe9',
+    title: ['Cả khu chợ tươi', 'về tận bếp nhà bạn'],
+    text: 'Rau củ, trái cây, thịt cá chọn kỹ từ sáng sớm và giao trong 2 giờ',
+    cta: 'Đi chợ ngay',
+    cat: 'Tất cả',
+    pick: 'Cà chua',
+  },
+  {
+    img: '1619566636858-adf3ef46400b',
+    title: ['Trái cây chín tới', 'ngọt từ miếng đầu'],
+    text: 'Xoài, nho, dâu, cam được lựa từng trái, không ngon đổi ngay trong ngày',
+    cta: 'Chọn trái cây',
+    cat: 'Trái cây',
+    pick: 'Dâu tây',
+  },
+  {
+    img: '1615141982883-c7ad0e69fd62',
+    title: ['Hải sản ướp đá', 'tươi như vừa lên bờ'],
+    text: 'Cá, tôm, hàu giữ lạnh suốt đường đi, làm sạch sẵn để nấu liền',
+    cta: 'Xem hải sản',
+    cat: 'Hải sản',
+    pick: 'Cá hồi phi lê',
+  },
+]
+
+const CATS: Record<string, { img: string; line: string }> = {
+  'Rau lá': { img: '1574316071802-0d684efa7bf5', line: 'Non xanh, giòn lá' },
+  'Trái cây': { img: '1519996529931-28324d5a630e', line: 'Chín cây, ngọt tự nhiên' },
+  'Củ quả': { img: '1598170845058-32b9d6a5da37', line: 'Chắc củ, để được lâu' },
+  'Thịt tươi': { img: '1690983321750-ad6f6d59a84b', line: 'Thịt mới trong ngày' },
+  'Hải sản': { img: '1611214774777-3d997a9d0e35', line: 'Ướp đá từ bến cảng' },
+  'Nấm & gia vị': { img: '1583328439472-8130d925d63c', line: 'Thêm vị cho món ngon' },
+}
+
+const MEALS = [
+  {
+    name: 'Salad bơ sốt chanh',
+    time: '15 phút',
+    img: '1547496502-affa22d38842',
+    items: ['Xà lách lô lô', 'Bơ sáp', 'Cà chua', 'Chanh vàng'],
+  },
+  {
+    name: 'Bò áp chảo khoai tây',
+    time: '30 phút',
+    img: '1690983329845-638ec321647d',
+    items: ['Thăn bò', 'Khoai tây', 'Tỏi ta', 'Cần tây'],
+  },
+  {
+    name: 'Bữa sáng trái cây',
+    time: '5 phút',
+    img: '1628689469838-524a4a973b8e',
+    items: ['Dâu tây', 'Việt quất', 'Cam sành', 'Chuối già'],
+  },
+]
+
 const CODES = [
-  { code: 'CHAOBAN', text: 'Giảm 15% đơn đầu tiên', note: 'Tối đa 40.000₫' },
-  { code: 'TUOINGON', text: 'Giảm 10% mọi đơn', note: 'Tối đa 50.000₫' },
-  { code: 'FREESHIP', text: 'Miễn phí giao hàng', note: 'Áp dụng toàn bộ đơn' },
+  { code: 'CHAOBAN', big: '15%', text: 'Đơn hàng đầu tiên', note: 'Giảm tối đa 40.000₫' },
+  { code: 'TUOINGON', big: '10%', text: 'Mọi đơn hàng', note: 'Giảm tối đa 50.000₫' },
+  { code: 'FREESHIP', big: '0₫', text: 'Phí giao hàng', note: 'Không cần đơn tối thiểu' },
 ]
 
 export const StoreHome: React.FC<StoreHomeProps> = ({
@@ -31,28 +92,40 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
   setCurrentPage,
 }) => {
   const [copied, setCopied] = useState('')
-  const live = products.filter((p) => p.status !== 'Tạm ẩn')
-  const cats = useMemo(
-    () =>
-      categoriesOf(live).map((name) => {
-        const items = live.filter((p) => p.category === name)
-        return { name, count: items.length, image: items[0]?.image, icon: items[0]?.icon }
-      }),
-    [live]
-  )
-  const deals = [...live].filter((p) => p.current < p.base).sort((a, b) => a.current / a.base - b.current / b.base)
+  const [slide, setSlide] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const [added, setAdded] = useState('')
+
+  useEffect(() => {
+    if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const t = setTimeout(() => setSlide((s) => (s + 1) % SLIDES.length), 6000)
+    return () => clearTimeout(t)
+  }, [slide, paused])
+
+  const live = useMemo(() => products.filter((p) => p.status !== 'Tạm ẩn'), [products])
+  const byName = (name: string) => live.find((p) => p.name === name)
+  const cats = categoriesOf(live)
+  const deals = live.filter((p) => p.current < p.base * 0.96).sort((a, b) => a.current / a.base - b.current / b.base)
   const best = [...live].sort((a, b) => (b.sold ?? 0) - (a.sold ?? 0))
-  const pick = (name: string) => live.find((p) => p.name === name)?.image
-  const hero = [pick('Dâu tây') ?? best[0]?.image, pick('Bông cải xanh') ?? best[1]?.image, pick('Cá hồi phi lê') ?? best[2]?.image]
 
   const openCategory = (name: string) => {
     setSelectedCategory(name)
     setCurrentPage('catalog')
+    window.scrollTo({ top: 0 })
+  }
+  const go = (page: ClientPage) => {
+    setCurrentPage(page)
+    window.scrollTo({ top: 0 })
   }
   const copy = (code: string) => {
     navigator.clipboard?.writeText(code).catch(() => undefined)
     setCopied(code)
     setTimeout(() => setCopied(''), 1600)
+  }
+  const addMeal = (name: string, list: Product[]) => {
+    list.forEach((p) => onAddToCart(p))
+    setAdded(name)
+    setTimeout(() => setAdded(''), 2000)
   }
   const grid = (list: Product[]) => (
     <div className="sm-grid">
@@ -69,70 +142,82 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
     </div>
   )
 
+  const cur = SLIDES[slide]
+  const pick = byName(cur.pick)
+
   return (
     <div className="sm-home">
-      <section className="sm-hero">
-        <div className="sm-hero-copy">
-          <span className="sm-eyebrow">Đi chợ online · giao tận nhà</span>
-          <h1>
-            Rau củ, thịt cá
-            <br />
-            <em>tươi mới mỗi sáng</em>
-          </h1>
-          <p>Hàng nhập về trong ngày, đóng gói sạch sẽ và giao đến bạn trong 2 giờ. Không tươi, hoàn tiền.</p>
-          <div className="sm-hero-cta">
-            <button className="sm-btn sm-btn-primary" onClick={() => setCurrentPage('catalog')}>
-              Mua sắm ngay <ArrowRight size={18} />
-            </button>
-            <button className="sm-btn sm-btn-ghost" onClick={() => setCurrentPage('recommended')}>
-              <BadgePercent size={18} /> Xem ưu đãi
-            </button>
+      <section className="hx-hero" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+        {SLIDES.map((s, i) => (
+          <picture key={s.img} className={`hx-photo ${i === slide ? 'on' : ''}`}>
+            <source media="(max-width: 640px)" srcSet={photo(s.img, 860, 1240)} />
+            <img src={photo(s.img, 2000, 1000)} alt="" fetchPriority={i === 0 ? 'high' : 'low'} />
+          </picture>
+        ))}
+        <div className="hx-shade" />
+        <div className="sm-container hx-inner">
+          <div className="hx-copy" key={slide}>
+            <h1>
+              <span>{cur.title[0]}</span>
+              <span>{cur.title[1]}</span>
+            </h1>
+            <p>{cur.text}</p>
+            <div className="hx-cta">
+              <button className="hx-btn" onClick={() => openCategory(cur.cat)}>
+                {cur.cta} <ArrowRight size={19} />
+              </button>
+              <button className="hx-btn hx-btn-line" onClick={() => go('recommended')}>
+                Xem hàng giảm giá
+              </button>
+            </div>
           </div>
-          <ul className="sm-hero-points">
-            <li>
-              <Clock3 size={16} /> Giao trong 2 giờ
-            </li>
-            <li>
-              <RefreshCcw size={16} /> Đổi trả 24 giờ
-            </li>
-          </ul>
-        </div>
-        <div className="sm-hero-art" aria-hidden>
-          <div className="sm-blob sm-blob-a">{hero[0] && <img src={hero[0]} alt="" />}</div>
-          <div className="sm-blob sm-blob-b">{hero[1] && <img src={hero[1]} alt="" />}</div>
-          <div className="sm-blob sm-blob-c">{hero[2] && <img src={hero[2]} alt="" />}</div>
-          <div className="sm-hero-sticker">
-            <b>-15%</b>
-            <span>đơn đầu tiên</span>
+          {pick && (
+            <button className="hx-pick" key={pick.id} onClick={() => onQuickView(pick)}>
+              <img src={pick.image} alt="" />
+              <span>
+                <b>{pick.name}</b>
+                <small>{pick.unit}</small>
+                <strong>{money(pick.current)}</strong>
+              </span>
+              <ArrowUpRight size={20} />
+            </button>
+          )}
+          <div className="hx-dots">
+            {SLIDES.map((s, i) => (
+              <button key={s.img} className={i === slide ? 'on' : ''} onClick={() => setSlide(i)} aria-label={`Ảnh ${i + 1}`} />
+            ))}
           </div>
         </div>
       </section>
 
-      <section className="sm-section">
+      <section className="sm-section hx-rise">
         <div className="sm-section-head">
-          <h2>Danh mục</h2>
-          <button onClick={() => setCurrentPage('catalog')}>
-            Xem tất cả <ArrowRight size={16} />
+          <h2>Hôm nay bạn muốn ăn gì?</h2>
+          <button onClick={() => go('catalog')}>
+            Tất cả sản phẩm <ArrowRight size={16} />
           </button>
         </div>
-        <div className="sm-cats">
-          {cats.map((c) => (
-            <button key={c.name} className="sm-cat" onClick={() => openCategory(c.name)}>
-              <span className="sm-cat-img">{c.image && <img src={c.image} alt="" loading="lazy" />}</span>
-              <b>{c.name}</b>
-              <small>{c.count} sản phẩm</small>
+        <div className="hx-bento">
+          {cats.map((name) => (
+            <button key={name} className="hx-tile" onClick={() => openCategory(name)}>
+              {CATS[name] && <img src={photo(CATS[name].img, 900, 700)} alt="" loading="lazy" />}
+              <span>
+                <b>{name}</b>
+                <small>{CATS[name]?.line}</small>
+              </span>
+              <i>
+                <ArrowUpRight size={20} />
+              </i>
             </button>
           ))}
         </div>
       </section>
 
       {deals.length > 0 && (
-        <section className="sm-section sm-deals">
+        <section className="hx-deals hx-rise">
           <div className="sm-section-head">
-            <h2>
-              <BadgePercent size={24} /> Ưu đãi hôm nay
-            </h2>
-            <button onClick={() => setCurrentPage('recommended')}>
+            <h2>Giá tốt hôm nay</h2>
+            <button onClick={() => go('recommended')}>
               Xem tất cả <ArrowRight size={16} />
             </button>
           </div>
@@ -140,65 +225,104 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
         </section>
       )}
 
-      <section className="sm-codes">
-        {CODES.map((c) => (
-          <button key={c.code} className="sm-code" onClick={() => copy(c.code)}>
-            <span className="sm-code-left">
-              <b>{c.text}</b>
-              <small>{c.note}</small>
-            </span>
-            <span className="sm-code-right">
-              <code>{c.code}</code>
-              <small>
-                <Copy size={12} /> {copied === c.code ? 'Đã sao chép' : 'Sao chép'}
-              </small>
-            </span>
-          </button>
-        ))}
+      <section className="sm-section hx-rise">
+        <div className="sm-section-head">
+          <h2>Nấu gì cho nhanh?</h2>
+          <span className="hx-head-note">
+            <ChefHat size={18} /> Chạm một lần, đủ nguyên liệu
+          </span>
+        </div>
+        <div className="hx-meals">
+          {MEALS.map((m) => {
+            const list = m.items.map(byName).filter((p): p is Product => !!p && p.stock > 0)
+            if (!list.length) return null
+            return (
+              <article key={m.name} className="hx-meal">
+                <div className="hx-meal-photo">
+                  <img src={photo(m.img, 800, 640)} alt={m.name} loading="lazy" />
+                  <span>{m.time}</span>
+                </div>
+                <div className="hx-meal-body">
+                  <h3>{m.name}</h3>
+                  <div className="hx-ings">
+                    {list.map((p) => (
+                      <button key={p.id} onClick={() => onQuickView(p)} title={p.name}>
+                        <img src={p.image} alt="" loading="lazy" />
+                        <small>{p.name}</small>
+                      </button>
+                    ))}
+                  </div>
+                  <button className="hx-meal-add" onClick={() => addMeal(m.name, list)}>
+                    {added === m.name ? (
+                      <>
+                        <Check size={18} /> Đã thêm vào giỏ
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={18} /> Thêm {list.length} món
+                        <b>{money(list.reduce((s, p) => s + p.current, 0))}</b>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </article>
+            )
+          })}
+        </div>
       </section>
 
-      <section className="sm-section">
+      <section className="sm-section hx-rise">
         <div className="sm-section-head">
-          <h2>Bán chạy nhất</h2>
-          <button onClick={() => setCurrentPage('bestsellers')}>
+          <h2>Được mua nhiều nhất</h2>
+          <button onClick={() => go('bestsellers')}>
             Xem tất cả <ArrowRight size={16} />
           </button>
         </div>
         {grid(best.slice(0, 10))}
       </section>
 
-      {cats.slice(0, 2).map((c) => (
-        <section className="sm-section" key={c.name}>
-          <div className="sm-section-head">
-            <h2>{c.name}</h2>
-            <button onClick={() => openCategory(c.name)}>
-              Xem thêm <ArrowRight size={16} />
-            </button>
+      <section className="hx-promo hx-rise">
+        <img src={photo('1566385101042-1a0aa0c1268c', 1800, 900)} alt="" loading="lazy" />
+        <div className="hx-promo-inner">
+          <h2>Lấy mã, đi chợ rẻ hơn</h2>
+          <div className="hx-codes">
+            {CODES.map((c) => (
+              <button key={c.code} onClick={() => copy(c.code)}>
+                <strong>{c.big}</strong>
+                <span>
+                  <b>{c.text}</b>
+                  <small>{c.note}</small>
+                </span>
+                <em>
+                  {copied === c.code ? <Check size={14} /> : <Copy size={14} />}
+                  {copied === c.code ? 'Đã chép' : c.code}
+                </em>
+              </button>
+            ))}
           </div>
-          {grid(live.filter((p) => p.category === c.name).slice(0, 5))}
-        </section>
-      ))}
+        </div>
+      </section>
 
-      <section className="sm-trust">
+      <section className="sm-trust hx-rise">
         <div>
           <Truck size={24} />
-          <b>Giao nhanh 2 giờ</b>
-          <small>Nội thành, từ 7h đến 21h</small>
+          <b>Giao trong 2 giờ</b>
+          <small>Từ 7h đến 21h mỗi ngày</small>
         </div>
         <div>
           <ShieldCheck size={24} />
-          <b>Tươi hoặc hoàn tiền</b>
-          <small>Đổi trả trong 24 giờ</small>
+          <b>Không tươi, hoàn tiền</b>
+          <small>Báo trong 24 giờ</small>
         </div>
         <div>
           <Wallet size={24} />
-          <b>Thanh toán linh hoạt</b>
-          <small>COD, MoMo, VietQR</small>
+          <b>Trả tiền kiểu nào cũng được</b>
+          <small>Tiền mặt, MoMo, VietQR</small>
         </div>
         <div>
           <RefreshCcw size={24} />
-          <b>Nhập hàng mỗi sáng</b>
-          <small>Đủ hàng, ít tồn kho</small>
+          <b>Hàng mới mỗi sáng</b>
+          <small>Không để qua ngày</small>
         </div>
       </section>
     </div>

@@ -41,7 +41,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {product.name}
         </button>
         <div className="sm-card-unit">
-          {product.unit} · Đã bán {sold(product.sold)}
+          <span>{product.unit}</span>
+          <span>Đã bán {sold(product.sold)}</span>
         </div>
         <div className="sm-card-foot">
           <div className="sm-price">

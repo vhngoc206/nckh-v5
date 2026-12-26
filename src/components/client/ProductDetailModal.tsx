@@ -145,10 +145,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               <div className="modal-detail-sku">
                 {product.unit && (
                   <>
-                    Quy cách: <b>{product.unit}</b> •{' '}
+                    Quy cách: <b>{product.unit}</b> <i className="sm-sep" />
                   </>
                 )}
-                <b>{product.category}</b> •{' '}
+                <b>{product.category}</b> <i className="sm-sep" />
                 <span style={{ color: product.stock > 0 ? '#286747' : '#c04b38' }}>
                   {product.stock > 0 ? (product.stock <= 5 ? `Chỉ còn ${product.stock}` : 'Còn hàng') : 'Tạm hết hàng'}
                 </span>

@@ -77,7 +77,8 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
         <div>
           <h1>{title}</h1>
           <p>
-            {subtitle ?? (searchQuery ? `Kết quả cho “${searchQuery}”` : 'Hàng tươi nhập mỗi sáng, giao trong 2 giờ.')} ·{' '}
+            {subtitle ?? (searchQuery ? `Kết quả cho “${searchQuery}”` : 'Hàng tươi nhập mỗi sáng, giao trong 2 giờ')}
+            <i className="sm-sep" />
             {list.length} sản phẩm
           </p>
         </div>

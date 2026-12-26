@@ -120,7 +120,7 @@ function App() {
   const [orders, setOrders] = useState<Order[]>([])
   const [reviews, setReviews] = useState<Review[]>([])
   const [cart, setCart] = useState<CartItem[]>(() => stored('shopmart-cart', []))
-  const [wishlist, setWishlist] = useState<string[]>(() => stored('shopmart-wishlist', ['SM-2401', 'SM-2403']))
+  const [wishlist, setWishlist] = useState<string[]>(() => stored('shopmart-wishlist', []))
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null)
 
   // Admin state
@@ -393,7 +393,7 @@ function App() {
           currentPage={clientPage}
           setCurrentPage={setClientPage}
           cartCount={cart.reduce((sum, item) => sum + item.quantity, 0)}
-          wishlistCount={wishlist.length}
+          wishlistCount={wishlistProducts.length}
           openCart={() => setIsCartOpen(true)}
           openWishlist={() => setIsWishlistOpen(true)}
           openAuth={() => setIsAuthOpen(true)}
@@ -410,7 +410,7 @@ function App() {
         />
 
         {/* Client Main Body */}
-        <main className="sm-main sm-container">
+        <main className={`sm-main sm-container ${clientPage === 'home' ? 'is-home' : ''}`}>
           {loadError && (
             <div className="v5-alert" style={{ margin: '16px' }}>
               Không tải được dữ liệu cửa hàng: {loadError}
@@ -1148,7 +1148,7 @@ function Overview({
                 <div>
                   <b>{p.name}</b>
                   <p>
-                    {Math.abs(ch) < 0.05 ? 'Giữ giá' : ch < 0 ? `Giảm ${(-ch).toFixed(1)}%` : `Tăng ${ch.toFixed(1)}%`} · đặt{' '}
+                    {Math.abs(ch) < 0.05 ? 'Giữ giá' : ch < 0 ? `Giảm ${(-ch).toFixed(1)}%` : `Tăng ${ch.toFixed(1)}%`}, đặt{' '}
                     {Math.round(p.v5!.Q)} đơn vị
                   </p>
                 </div>
@@ -1182,7 +1182,7 @@ function Overview({
                   <i style={{ width: `${Math.min(100, (Math.abs(c.gamma) / 4) * 100)}%` }} />
                 </div>
                 <small>
-                  {c.certified ? `Giá học δ* = ${c.delta_V5.toFixed(2)}` : 'Chưa chứng nhận · giữ giá niêm yết'}
+                  {c.certified ? `Giá học δ* = ${c.delta_V5.toFixed(2)}` : 'Chưa chứng nhận, giữ giá niêm yết'}
                 </small>
               </div>
             ))}
@@ -1662,7 +1662,7 @@ function Reports({
         <Sparkles size={17} />
         <span>
           <b>Nguồn số liệu</b>
-          <small>{meta ? meta.meta.source : 'FreshRetailNet-50K'} · lợi nhuận mô phỏng ở thế giới dừng của từng nhóm.</small>
+          <small>{meta ? meta.meta.source : 'FreshRetailNet-50K'} – lợi nhuận mô phỏng ở thế giới dừng của từng nhóm.</small>
         </span>
         <span>{products.length} sản phẩm đang theo dõi</span>
       </div>
@@ -1941,7 +1941,7 @@ function Help({
             >
               Gửi yêu cầu <ArrowRight size={15} />
             </button>
-            <small className="support-hours">Thứ 2 – Thứ 6 · 08:00 – 18:00</small>
+            <small className="support-hours">Thứ 2 – Thứ 6, 08:00 – 18:00</small>
           </section>
         </aside>
       </div>
@@ -1970,7 +1970,7 @@ function ProductModal({
   const [stock, setStock] = useState(product?.stock ?? 10)
   const [imageUrl, setImageUrl] = useState(
     product?.image ??
-      'https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=720&q=82'
+      'https://images.unsplash.com/photo-1566385101042-1a0aa0c1268c?auto=format&fit=crop&w=720&q=82'
   )
   const [status, setStatus] = useState<Product['status']>(product?.status ?? 'Đang bán')
   const submit = (e: React.FormEvent) => {

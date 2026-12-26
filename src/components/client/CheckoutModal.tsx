@@ -228,7 +228,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   alt="VietQR Code"
                 />
                 <div style={{ fontSize: '11px', color: '#666' }}>
-                  Ngân hàng: <b>MBBank</b> • STK: <b>0988889999</b> • Số tiền: <b>{money(totalAmount)}</b>
+                  Ngân hàng: <b>MBBank</b> | STK: <b>0988889999</b> | Số tiền: <b>{money(totalAmount)}</b>
                 </div>
               </div>
             )}

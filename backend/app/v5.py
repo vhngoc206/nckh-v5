@@ -35,7 +35,7 @@ def categories() -> dict[int, dict]:
 
 def cat_label(c: int) -> str:
     from .catalog import CATEGORIES
-    return f"Nhóm {c} · {CATEGORIES[c][0]}" if c in CATEGORIES else f"Nhóm hàng {c}"
+    return f"Nhóm {c} – {CATEGORIES[c][0]}" if c in CATEGORIES else f"Nhóm hàng {c}"
 
 
 def km_quantile(times_obs, times_cen, q):
@@ -110,7 +110,7 @@ def to_ui(p: dict, state, rating: tuple[float, int] | None = None) -> dict:
                dict(label="Đã bán", value=f"{sold:,}".replace(",", "."))],
         rating=rating[0] if rating else None, reviewCount=rating[1] if rating else 0, badge=badge,
         ratio=round(ratio, 3), sales90=st["sales_90d"], stockoutDays=st["stockout_days"], sold=sold,
-        frn=dict(category=p["category"], label=f"FRN nhóm {p['category']} · CH {p['store_id']} · SP {p['product_id']}"),
+        frn=dict(category=p["category"], label=f"FRN nhóm {p['category']} | CH {p['store_id']} | SP {p['product_id']}"),
         v5=dict(v5, A_d=cat["A_d"], gamma=cat["gamma"], gamma_CI=cat["gamma_CI"], certified=cat["certified"],
                 price=price_of(p["base_price"], v5["delta"])),
     )

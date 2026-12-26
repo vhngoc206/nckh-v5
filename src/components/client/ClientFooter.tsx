@@ -31,7 +31,7 @@ export const ClientFooter: React.FC<ClientFooterProps> = ({ setCurrentPage, onSw
         <h4>Hỗ trợ</h4>
         <span>Chính sách đổi trả 24 giờ</span>
         <span>Giao hàng & phí ship</span>
-        <span>Thanh toán COD · MoMo · VietQR</span>
+        <span>Thanh toán COD, MoMo, VietQR</span>
       </div>
       <div>
         <h4>Liên hệ</h4>

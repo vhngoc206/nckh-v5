@@ -65,7 +65,7 @@ export function PricingV5({
     <>
       <div className="page-heading">
         <div>
-          <h1>Định giá động · Model V5</h1>
+          <h1>Định giá động – Model V5</h1>
           <p>
             Giá và lượng đặt hàng tính từ dữ liệu bán thật FreshRetailNet-50K: khôi phục cầu bị che (CDL-H), độ co giãn γ,
             giá Lerner trong tập được phép A_d, đặt hàng PN-KM, có chứng nhận an toàn.
@@ -73,7 +73,7 @@ export function PricingV5({
         </div>
         <div className="heading-action">
           <span className={`live-status ${meta ? '' : 'offline-status'}`}>
-            <i className="status-dot" /> {meta ? `Model ${meta.meta.version} · ${meta.meta.n_series} chuỗi thật` : 'Đang tải model'}
+            <i className="status-dot" /> {meta ? `Model ${meta.meta.version} | ${meta.meta.n_series} chuỗi thật` : 'Đang tải model'}
           </span>
         </div>
       </div>
@@ -95,7 +95,7 @@ export function PricingV5({
               <h2>{certifiedCats}/{meta?.categories.length ?? '–'} nhóm hàng được chứng nhận dùng giá học.</h2>
               <p>Nhóm chưa chứng nhận giữ giá niêm yết (δ = 1) — lớp an toàn CT10–13 của V5.</p>
               <span className="pricing-coverage">
-                <Check size={14} /> {withV5.length} sản phẩm · {meta ? `${meta.meta.date_from} → ${meta.meta.date_to}` : ''}
+                <Check size={14} /> {withV5.length} sản phẩm | {meta ? `${meta.meta.date_from} → ${meta.meta.date_to}` : ''}
               </span>
             </div>
             <div className="pricing-overview-stat">
@@ -141,7 +141,7 @@ export function PricingV5({
                             <span>
                               <b>{p.name}</b>
                               <small>
-                                {p.frn?.label} · bán {p.sales90?.toFixed(0)} · hết hàng {p.stockoutDays} ngày
+                                {p.frn?.label} | bán {p.sales90?.toFixed(0)} | hết hàng {p.stockoutDays} ngày
                               </small>
                             </span>
                           </div>
@@ -235,7 +235,7 @@ function CategoryTable({ meta }: { meta: ModelMeta }) {
                 <th>A_d</th>
                 <th>δ* V4</th>
                 <th>δ* V5</th>
-                <th>CHỨNG NHẬN (ΔEL · p Holm)</th>
+                <th>CHỨNG NHẬN (ΔEL | p Holm)</th>
               </tr>
             </thead>
             <tbody>
@@ -243,7 +243,7 @@ function CategoryTable({ meta }: { meta: ModelMeta }) {
                 <tr key={c.category}>
                   <td>
                     <b>{c.label}</b>
-                    <small className="v5-muted v5-block">{c.n_series} chuỗi · {c.direction}</small>
+                    <small className="v5-muted v5-block">{c.n_series} chuỗi | {c.direction}</small>
                   </td>
                   <td>{f2(c.gamma_naive)}</td>
                   <td>
@@ -268,7 +268,7 @@ function CategoryTable({ meta }: { meta: ModelMeta }) {
                       {c.certificate.map((w) => (
                         <span key={w.world} className={w.certified ? 'v5-good' : 'v5-warn'}>
                           {WORLD[w.world]}: {w.delta_EL > 0 ? '+' : ''}
-                          {f2(w.delta_EL)} · {w.p_holm < 0.001 ? '<0,001' : f2(w.p_holm)}
+                          {f2(w.delta_EL)} | {w.p_holm < 0.001 ? '<0,001' : f2(w.p_holm)}
                         </span>
                       ))}
                     </div>
@@ -430,7 +430,7 @@ function ProductPanel({ p, onClose }: { p: Product; onClose: () => void }) {
           <div>
             <h2>{p.name}</h2>
             <p className="v5-muted">
-              {p.frn?.label} · γ nhóm = {f2(v.gamma)} [{f2(v.gamma_CI[0])}; {f2(v.gamma_CI[1])}] · A_d = [{f2(v.A_d[0])}; {f2(v.A_d[1])}]
+              {p.frn?.label} | γ nhóm = {f2(v.gamma)} [{f2(v.gamma_CI[0])}; {f2(v.gamma_CI[1])}] | A_d = [{f2(v.A_d[0])}; {f2(v.A_d[1])}]
             </p>
           </div>
           <button className="icon-button" onClick={onClose} aria-label="Đóng">
