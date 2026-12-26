@@ -106,6 +106,8 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     u = db.query(User).filter(User.email == body.email.strip().lower()).first()
     if u is None or not check_pw(body.password, u.password_hash):
         raise HTTPException(401, "Sai email hoặc mật khẩu")
+    if u.role != "admin" and u.email == admin_email():      # ADMIN_EMAIL đặt sau khi đã đăng ký
+        u.role = "admin"; db.commit()
     return dict(token=make_token(u, db), user=user_out(u))
 
 
@@ -126,9 +128,10 @@ def update_me(body: ProfileIn, u: User = Depends(current_user), db: Session = De
 
 # ------------------------------------------------------------------ sản phẩm & dữ liệu thật
 @app.get("/api/health")
-def health():
+def health(db: Session = Depends(get_db)):
     m = v5.model()
-    return dict(ok=True, model=bool(m), db=SessionLocal.kw["bind"].dialect.name,
+    return dict(ok=True, model=bool(m), admin_email_set="@" in admin_email(),
+                admin_account=db.query(User).filter(User.role == "admin").first() is not None, db=SessionLocal.kw["bind"].dialect.name,
                 built_at=m["meta"]["built_at"] if m else None)
 
 

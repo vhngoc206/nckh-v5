@@ -79,6 +79,11 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
         </label>
 
         <div className="sm-actions">
+          {user?.role === 'admin' && (
+            <button className="sm-admin-btn" onClick={onSwitchToAdmin}>
+              <LayoutDashboard size={18} /> Quản trị
+            </button>
+          )}
           {user ? (
             <div className="sm-account">
               <button className="sm-icon-btn sm-account-btn" onClick={() => setMenuOpen((v) => !v)}>
