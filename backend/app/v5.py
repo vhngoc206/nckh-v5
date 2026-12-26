@@ -84,7 +84,7 @@ def to_ui(p: dict, state, rating: tuple[float, int] | None = None) -> dict:
     stock = state.stock if state else int(round(v5["Q"]))
     badge = "Giảm giá" if ratio < 0.995 else ("Hết hàng thường xuyên" if st["stockout_days"] >= 30 else None)
     return dict(
-        id=p["id"], name=f"{cat_label(p['category'])} · Sản phẩm {p['product_id']}",
+        id=p["id"], name=f"{cat_label(p['category'])} · SP {p['product_id']} · CH {p['store_id']}",
         category=cat_label(p["category"]), image=f"/api/img/{p['id']}.svg",
         base=p["base_price"], current=price_of(p["base_price"], ratio), stock=stock,
         status="Đang bán" if (state is None or state.active) else "Tạm ẩn",

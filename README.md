@@ -33,7 +33,18 @@ ADMIN_EMAIL=ban@vidu.com ADMIN_PASSWORD=... uvicorn backend.app.main:app --port 
 # mở http://localhost:8000  (hoặc `npm run dev` ở cổng 5173, /api tự chuyển sang 8000)
 ```
 
-## Deploy lên Render (link web dùng được trên điện thoại)
+## Deploy lên Vercel (khuyên dùng — link web dùng được trên điện thoại)
+
+1. Vào vercel.com → **Add New… → Project** → chọn repo này → **Import**. Ở bước cấu hình, chọn nhánh `feature/v5-backend` (hoặc sau khi tạo: Settings → Git → Production Branch = `feature/v5-backend`).
+2. Tab **Storage** của project → **Create Database → Neon (Postgres)** → kết nối với project. Vercel tự thêm biến `DATABASE_URL`.
+3. **Settings → Environment Variables**, thêm:
+   - `JWT_SECRET` = một chuỗi ngẫu nhiên dài (≥ 32 ký tự)
+   - `ADMIN_EMAIL`, `ADMIN_PASSWORD` = tài khoản quản trị bạn muốn dùng
+4. **Deployments → Redeploy**. Link có dạng `https://<tên-project>.vercel.app`.
+
+Vercel build giao diện bằng `npm run build`, còn `api/index.py` chạy backend FastAPI như một hàm Python (cấu hình trong `vercel.json`).
+
+## Deploy lên Render (cách khác)
 
 1. Vào tab **Actions** của repo → **Dựng model V5 (FRN-50K)** → *Run workflow* (nhánh `feature/v5-backend`). Chờ xong (dấu xanh), Action sẽ commit `backend/app/data/v5_model.json`.
 2. Tạo Postgres miễn phí trên **Neon** (hoặc Supabase), copy chuỗi kết nối `postgresql://...`.

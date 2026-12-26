@@ -13,8 +13,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from . import v5
-from .db import Order, PriceChange, ProductState, Review, SessionLocal, User, init_db, now
-from .security import admin_user, check_pw, current_user, ensure_admin, get_db, hash_pw, make_token
+from .db import Order, PriceChange, ProductState, Review, SessionLocal, User, now
+from .security import admin_user, check_pw, current_user, get_db, hash_pw, make_token
 
 app = FastAPI(title="ShopMart × Model V5", version="1.0")
 app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
@@ -23,12 +23,6 @@ app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS_ORIGINS", 
 VOUCHERS = {"NCKH2026": (15, 500000), "FREESHIP": (0, 35000), "WELCOME10": (10, 200000)}
 STATUSES = ["Chờ xác nhận", "Đang giao", "Đã hoàn thành", "Đã hủy"]
 
-
-@app.on_event("startup")
-def _startup():
-    init_db()
-    with SessionLocal() as db:
-        ensure_admin(db)
 
 
 # ------------------------------------------------------------------ tiện ích

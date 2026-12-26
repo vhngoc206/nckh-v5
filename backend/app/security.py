@@ -9,7 +9,7 @@ from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from .db import SessionLocal, User, now
+from .db import SessionLocal, User, init_db, now
 
 JWT_SECRET = os.environ.get("JWT_SECRET") or secrets.token_urlsafe(48)
 if not os.environ.get("JWT_SECRET"):
@@ -18,8 +18,17 @@ JWT_DAYS = 7
 bearer = HTTPBearer(auto_error=False)
 
 
+_ready = False
+
+
 def get_db():
+    """Lần gọi đầu tiên tạo bảng + tài khoản quản trị (cần cho Vercel, nơi sự kiện startup không chắc được gọi)."""
+    global _ready
     db = SessionLocal()
+    if not _ready:
+        init_db()
+        ensure_admin(db)
+        _ready = True
     try:
         yield db
     finally:
