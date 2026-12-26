@@ -133,7 +133,7 @@ function App() {
   const [mobile, setMobile] = useState(false)
   const [notice, setNotice] = useState(false)
   const [account, setAccount] = useState(false)
-  const [period, setPeriod] = useState('Toàn bộ 90 ngày')
+  const [period, setPeriod] = useState('Toàn bộ 97 ngày')
   const [faq, setFaq] = useState(0)
   const [settings, setSettings] = useState<SettingsData>(() =>
     stored('shopmart-settings', {
@@ -238,7 +238,7 @@ function App() {
 
   const exportCsv = () => {
     const rows = [
-      ['Mã', 'Sản phẩm', 'Nhóm hàng', 'Giá niêm yết', 'Giá hiện tại', 'Giá V5', 'Đặt hàng Q (V5)', 'Tồn kho', 'Bán 90 ngày'],
+      ['Mã', 'Sản phẩm', 'Nhóm hàng', 'Giá niêm yết', 'Giá hiện tại', 'Giá V5', 'Đặt hàng Q (V5)', 'Tồn kho', 'Bán 97 ngày'],
       ...items.map((p: Product) => [
         p.id,
         p.name,
@@ -1549,7 +1549,7 @@ function Reports({
               <select value={period} onChange={(e) => setPeriod(e.target.value)}>
                 <option>7 ngày qua</option>
                 <option>Tháng này</option>
-                <option>Toàn bộ 90 ngày</option>
+                <option>Toàn bộ 97 ngày</option>
               </select>
               <ChevronDown size={14} />
             </label>
@@ -1563,7 +1563,7 @@ function Reports({
         }
       />
       <div className="metrics-grid report-metrics">
-        <Metric label="Bán thật (sản phẩm đang bán)" value={Math.round(units).toLocaleString('vi-VN')} change="90 ngày" icon={TrendingUp} tone="sage" note="đơn vị, FRN-50K" />
+        <Metric label="Bán thật (sản phẩm đang bán)" value={Math.round(units).toLocaleString('vi-VN')} change="97 ngày" icon={TrendingUp} tone="sage" note="đơn vị, FRN-50K" />
         <Metric label="Cầu bị mất do hết hàng" value={`${vi(lost * 100)}%`} change="CDL-H" icon={Activity} tone="peach" note="trên tổng cầu khôi phục" down />
         <Metric label="Đơn hàng web" value={String(valid.length)} change={money(sum(valid.map((o) => o.totalAmount)))} icon={ShoppingBag} tone="lilac" note="lưu trong cơ sở dữ liệu" />
         <Metric label="Mức giá thực tế TB" value={`δ = ${vi(meanDisc, 2)}`} change={period} icon={Tag} tone="yellow" note="giá bán / giá niêm yết" />

@@ -141,7 +141,7 @@ export function PricingV5({
                             <span>
                               <b>{p.name}</b>
                               <small>
-                                Bán 90 ngày {p.sales90?.toFixed(0)} · hết hàng {p.stockoutDays} ngày
+                                Bán 97 ngày {p.sales90?.toFixed(0)} · hết hàng {p.stockoutDays} ngày
                               </small>
                             </span>
                           </div>

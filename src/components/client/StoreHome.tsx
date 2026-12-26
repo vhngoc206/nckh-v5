@@ -203,7 +203,7 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
             >
               <Flame size={14} /> XU HƯỚNG MUA SẮM
             </span>
-            <h2>Bán chạy nhất 90 ngày</h2>
+            <h2>Bán chạy nhất (97 ngày dữ liệu thật)</h2>
             <p>Xếp theo lượng bán thật trong FreshRetailNet-50K.</p>
           </div>
           <button

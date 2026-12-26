@@ -89,11 +89,11 @@ def to_ui(p: dict, state, rating: tuple[float, int] | None = None) -> dict:
         base=p["base_price"], current=price_of(p["base_price"], ratio), stock=stock,
         status="Đang bán" if (state is None or state.active) else "Tạm ẩn",
         description=(f"Chuỗi thật trong FreshRetailNet-50K: thành phố {p['city_id']}, cửa hàng {p['store_id']}, "
-                     f"mã sản phẩm {p['product_id']}. 90 ngày gần nhất bán {st['sales_90d']:.0f} đơn vị, "
+                     f"mã sản phẩm {p['product_id']}. 97 ngày (28/03–02/07/2024) bán {st['sales_90d']:.0f} đơn vị, "
                      f"hết hàng {st['stockout_days']} ngày; model V5 ước tính cầu bị mất ≈ {st['lost_demand_90d']:.0f} đơn vị."),
         specs=[dict(label="Nguồn dữ liệu", value="FreshRetailNet-50K (dữ liệu bán thật)"),
                dict(label="Cửa hàng", value=f"Thành phố {p['city_id']} · cửa hàng {p['store_id']}"),
-               dict(label="Bán 90 ngày", value=f"{st['sales_90d']:.0f} đơn vị"),
+               dict(label="Bán 97 ngày", value=f"{st['sales_90d']:.0f} đơn vị"),
                dict(label="Ngày hết hàng", value=f"{st['stockout_days']} ngày"),
                dict(label="Độ co giãn γ (nhóm)", value=f"{cat['gamma']:.2f} [{cat['gamma_CI'][0]:.2f}; {cat['gamma_CI'][1]:.2f}]")],
         rating=rating[0] if rating else None, reviewCount=rating[1] if rating else 0, badge=badge,
