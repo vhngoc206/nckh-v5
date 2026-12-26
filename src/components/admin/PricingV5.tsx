@@ -1,10 +1,10 @@
 // Trang "Định giá động" nối với Model V5 (backend /api/meta, /api/v5/whatif, /api/admin/...)
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ShieldCheck, ShieldAlert, Sprout, X } from 'lucide-react'
+import { Check, Undo2, ShieldCheck, ShieldAlert, Sprout, X } from 'lucide-react'
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts'
 import type { Product } from '../../types'
-import { api, type ModelMeta, type PriceChangeRow, type ProductHistory, type WhatIf } from '../../api'
+import { api, type ModelMeta, type PriceChangeRow, type ProductHistory, type UndoInfo, type WhatIf } from '../../api'
 import { money } from '../../data/mockData'
 import '../../v5.css'
 
@@ -27,8 +27,11 @@ export function PricingV5({
   const [err, setErr] = useState('')
   const [open, setOpen] = useState<Product | null>(null)
   const [busy, setBusy] = useState(false)
+  const [last, setLast] = useState<UndoInfo | null>(null)
+  const refreshUndo = () => api.undoInfo().then(setLast).catch(() => setLast(null))
 
   useEffect(() => {
+    refreshUndo()
     api.meta().then(setMeta).catch((e) => setErr(e.message))
   }, [])
 
@@ -42,6 +45,7 @@ export function PricingV5({
   const applyOne = async (p: Product) => {
     try {
       replace(await api.applyV5(p.id))
+      refreshUndo()
       toast(`Đã áp dụng giá và lượng đặt V5 cho ${p.name}`)
     } catch (e) {
       toast((e as Error).message)
@@ -53,10 +57,25 @@ export function PricingV5({
     try {
       const all = await api.applyV5All()
       onProducts(() => all)
+      refreshUndo()
       toast(`Đã áp dụng V5 cho ${all.length} sản phẩm`)
     } catch (e) {
       toast((e as Error).message)
     } finally {
+      setBusy(false)
+    }
+  }
+  const undoLast = async () => {
+    if (!last?.batch || !confirm(`Trả giá và tồn kho của ${last.label} về trước lần điều chỉnh gần nhất?`)) return
+    setBusy(true)
+    try {
+      const all = await api.undo(last.batch)
+      onProducts(() => all)
+      toast(`Đã hoàn tác: ${last.label}`)
+    } catch (e) {
+      toast((e as Error).message)
+    } finally {
+      refreshUndo()
       setBusy(false)
     }
   }
@@ -111,9 +130,16 @@ export function PricingV5({
                 <h3>Khuyến nghị theo sản phẩm</h3>
                 <p>Bấm vào một dòng để xem lịch sử bán thật và thử mức giá khác.</p>
               </div>
-              <button className="button button-primary" disabled={busy} onClick={applyAll}>
-                Áp dụng V5 cho tất cả
-              </button>
+              <div className="v5-actions">
+                {last?.batch && (
+                  <button className="button button-outline" disabled={busy} onClick={undoLast}>
+                    <Undo2 size={15} /> Hoàn tác ({last.label})
+                  </button>
+                )}
+                <button className="button button-primary" disabled={busy} onClick={applyAll}>
+                  Áp dụng V5 cho tất cả
+                </button>
+              </div>
             </div>
             <div className="table-scroll">
               <table className="v5-table">
@@ -461,7 +487,7 @@ function ProductPanel({ p, onClose }: { p: Product; onClose: () => void }) {
           {w && (
             <div className="v5-whatif-grid">
               <span>
-                Cầu kỳ vọng <b>{w.expected_demand.toFixed(1)}</b>
+                Cầu mỗi ngày <b>{f2(w.expected_demand)}</b>
               </span>
               <span>
                 Đặt hàng Q <b>{Math.round(w.Q)}</b>
@@ -470,14 +496,27 @@ function ProductPanel({ p, onClose }: { p: Product; onClose: () => void }) {
                 Tỉ lệ tới hạn <b>{f2(w.critical_ratio)}</b>
               </span>
               <span>
-                Lợi nhuận kỳ vọng <b>{f2(w.expected_profit_rel)}</b> × giá niêm yết
+                Lợi nhuận mỗi ngày <b>{money(w.expected_profit_rel * p.base)}</b>
               </span>
+              {delta < 0.995 && (
+                <span className={w.expected_profit_rel >= w.profit_at_list ? 'v5-good' : 'v5-warn'}>
+                  So với giữ giá niêm yết{' '}
+                  <b>
+                    {w.expected_profit_rel >= w.profit_at_list ? '+' : ''}
+                    {money((w.expected_profit_rel - w.profit_at_list) * p.base)}
+                  </b>
+                </span>
+              )}
               <span className={w.inside_A_d ? 'v5-good' : 'v5-warn'}>{w.inside_A_d ? 'Trong A_d' : 'Ngoài tập giá được phép A_d'}</span>
             </div>
           )}
           <p className="v5-muted">
             V5 khuyến nghị δ* = {f2(v.delta)} ({money(v.price)}), Q = {Math.round(v.Q)}
-            {v.certified ? '.' : ' — nhóm này chưa được chứng nhận nên V5 giữ giá niêm yết.'}
+            {v.certified ? '.' : '. Nhóm này chưa được chứng nhận nên V5 giữ giá niêm yết, dù ước lượng trung bình ở trên có thể cho thấy giảm giá lời hơn.'}
+          </p>
+          <p className="v5-muted">
+            Cầu, lượng đặt và lợi nhuận cùng tính từ một phân phối cầu của sản phẩm (Kaplan–Meier, 97 ngày). Số tiền dựa trên giá
+            niêm yết minh họa.
           </p>
         </div>
       </div>

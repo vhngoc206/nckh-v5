@@ -21,6 +21,7 @@ app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS_ORIGINS", 
                    allow_methods=["*"], allow_headers=["*"])
 
 VOUCHERS = {"TUOINGON": (10, 50000), "FREESHIP": (0, 25000), "CHAOBAN": (15, 40000)}
+UNDO = "Hoàn tác"
 FREE_SHIP = 300_000
 SHIP_FEE = 25_000
 STATUSES = ["Chờ xác nhận", "Đang giao", "Đã hoàn thành", "Đã hủy"]
@@ -306,8 +307,51 @@ def apply_v5(pid: str, u: User = Depends(admin_user), db: Session = Depends(get_
 
 @app.post("/api/admin/apply-v5-all")
 def apply_v5_all(u: User = Depends(admin_user), db: Session = Depends(get_db)):
+    tag = "V5#" + "".join(random.choices(string.ascii_lowercase + string.digits, k=8))     # cùng nhãn = cùng một lần bấm
     for p in need_model()["products"]:
-        _apply(db, p, p["v5"]["delta"], int(round(p["v5"]["Q"])), "V5", u.id)
+        _apply(db, p, p["v5"]["delta"], int(round(p["v5"]["Q"])), tag, u.id)
+    db.commit()
+    return list_products(db)
+
+
+def _batch(c: PriceChange) -> str:
+    return c.source.split("#", 1)[1] if "#" in c.source else f"r{c.id}"
+
+
+def _last_action(db: Session) -> tuple[str, list[PriceChange]]:
+    """Lần điều chỉnh gần nhất chưa hoàn tác (một lần bấm "áp dụng tất cả" gồm nhiều dòng)."""
+    rows = db.query(PriceChange).order_by(PriceChange.id.desc()).limit(3000).all()
+    undone = {_batch(c) for c in rows if c.source.startswith(UNDO)}
+    todo = [c for c in rows if not c.source.startswith(UNDO) and _batch(c) not in undone]
+    if not todo:
+        return "", []
+    b = _batch(todo[0])
+    return b, [c for c in todo if _batch(c) == b]
+
+
+@app.get("/api/admin/undo")
+def undo_info(_: User = Depends(admin_user), db: Session = Depends(get_db)):
+    b, rows = _last_action(db); P = products_by_id()
+    if not rows:
+        return dict(batch=None, count=0, label="")
+    name = P[rows[0].product_id]["display"]["name"] if rows[0].product_id in P else rows[0].product_id
+    return dict(batch=b, count=len(rows), label=name if len(rows) == 1 else f"{len(rows)} sản phẩm")
+
+
+class UndoIn(BaseModel):
+    batch: str
+
+
+@app.post("/api/admin/undo")
+def undo(body: UndoIn, u: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Trả giá về mức trước đó; tồn kho cộng lại phần chênh lệch nên hàng khách đã mua trong lúc đó vẫn được trừ."""
+    b, rows = _last_action(db); P = products_by_id()
+    if not rows or b != body.batch:
+        raise HTTPException(409, "Đã có thay đổi mới hơn, hãy tải lại trang rồi thử lại")
+    for c in rows:
+        if c.product_id in P:
+            s = get_state(db, P[c.product_id])
+            _apply(db, P[c.product_id], c.old_ratio, max(0, s.stock + c.old_stock - c.new_stock), f"{UNDO}#{b}", u.id)
     db.commit()
     return list_products(db)
 
@@ -335,7 +379,7 @@ def price_history(_: User = Depends(admin_user), db: Session = Depends(get_db)):
             out.append(dict(id=c.id, productId=c.product_id, name=p["display"]["name"],
                             oldPrice=v5.price_of(p["base_price"], c.old_ratio), newPrice=v5.price_of(p["base_price"], c.new_ratio),
                             oldRatio=c.old_ratio, newRatio=c.new_ratio, oldStock=c.old_stock, newStock=c.new_stock,
-                            source=c.source, at=c.created_at.strftime("%d/%m/%Y %H:%M")))
+                            source=c.source.split("#")[0], at=c.created_at.strftime("%d/%m/%Y %H:%M")))
     return out
 
 

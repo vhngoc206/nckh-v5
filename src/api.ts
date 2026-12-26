@@ -103,7 +103,9 @@ export interface WhatIf {
   Q: number
   critical_ratio: number
   expected_demand: number
+  expected_sales: number
   expected_profit_rel: number
+  profit_at_list: number
   inside_A_d: boolean
   price: number
 }
@@ -120,6 +122,12 @@ export interface PriceChangeRow {
   newStock: number
   source: string
   at: string
+}
+
+export interface UndoInfo {
+  batch: string | null
+  count: number
+  label: string
 }
 
 type AuthOut = { token: string; user: UserProfile }
@@ -154,6 +162,8 @@ export const api = {
   applyV5All: () => post<Product[]>('/api/admin/apply-v5-all'),
   patchProduct: (id: string, b: { current?: number; stock?: number; status?: string }) =>
     patch<Product>(`/api/admin/products/${encodeURIComponent(id)}`, b),
+  undoInfo: () => req<UndoInfo>('/api/admin/undo'),
+  undo: (batch: string) => post<Product[]>('/api/admin/undo', { batch }),
   priceHistory: () => req<PriceChangeRow[]>('/api/admin/price-history'),
   stats: () => req<{ orders: number; revenue: number; customers: number }>('/api/admin/stats'),
 }

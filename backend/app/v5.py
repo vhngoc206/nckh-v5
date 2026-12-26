@@ -54,18 +54,40 @@ def km_quantile(times_obs, times_cen, q):
     return float(max(times[-1]*1.5 if n else 1.0, 1e-3))
 
 
-def whatif(p: dict, delta: float) -> dict:
-    """Với mức giá δ bất kỳ: lượng đặt PN-KM, cầu kỳ vọng Â·δ^γ và lợi nhuận kỳ vọng tương đối (đơn vị giá niêm yết)."""
-    m = model(); cat = categories()[p["category"]]; g, k = cat["gamma"], m["meta"]["k_cost"]
+def km_curve(times_obs, times_cen):
+    """Đường sống sót Kaplan–Meier Ŝ(t) = P(u > t): các mốc t và giá trị Ŝ ngay sau mỗi mốc."""
+    times = np.concatenate([times_obs, times_cen]).astype(float)
+    ev = np.concatenate([np.ones(len(times_obs)), np.zeros(len(times_cen))])
+    ts = np.unique(times); surv, out = 1.0, []
+    for t in ts:
+        surv *= 1 - ev[times == t].sum()/(times >= t).sum(); out.append(surv)
+    return ts, np.array(out)
+
+
+def _mean_upto(ts, S, x):
+    """E[min(u, x)] = tích phân Ŝ(t) từ 0 đến x (Ŝ giữ nguyên giá trị cuối sau mốc cuối)."""
+    left = np.concatenate([[0.0], ts]); right = np.concatenate([ts, [np.inf]]); val = np.concatenate([[1.0], S])
+    return float((val*np.clip(np.minimum(right, x) - left, 0, None)).sum())
+
+
+def _evaluate(p: dict, delta: float) -> dict:
+    """Cầu, lượng đặt và lợi nhuận/ngày cùng lấy từ MỘT phân phối cầu chuẩn hóa u = s/δ^γ (KM, toàn bộ 97 ngày):
+    Q = δ^γ·F̂⁻¹(cr);  E[bán] = δ^γ·E[min(u, Q/δ^γ)];  E[lợi nhuận] = δ·E[bán] − k·Q (đơn vị: giá niêm yết)."""
+    cat = categories()[p["category"]]; g, k = cat["gamma"], model()["meta"]["k_cost"]
     h = p["history"]; s = np.array(h["sales"], float); d = np.clip(np.array(h["discount"], float), 0.5, 1.0)
-    c = np.array(h["stockout_hours"]) > 0
-    cr = float(np.clip((delta - k)/delta, 0.01, 0.99)); sc = d**g; u = s/sc
-    Q = km_quantile(u[~c], u[c], cr)*delta**g
-    Q = float(max(min(Q, Q_CAP[0]*s.max() + Q_CAP[1]), 1.0))
-    mu = p["stats"]["A_hat"]*delta**g
-    return dict(delta=round(delta, 3), Q=round(Q, 1), critical_ratio=round(cr, 3), expected_demand=round(mu, 2),
-                expected_profit_rel=round(delta*min(mu, Q) - k*Q, 2),
-                inside_A_d=bool(cat["A_d"][0] - 1e-9 <= delta <= cat["A_d"][1] + 1e-9))
+    c = np.array(h["stockout_hours"]) > 0; u = s/d**g; sc = delta**g
+    cr = float(np.clip((delta - k)/delta, 0.01, 0.99))
+    Q = float(max(min(km_quantile(u[~c], u[c], cr)*sc, Q_CAP[0]*s.max() + Q_CAP[1]), 1.0))
+    ts, S = km_curve(u[~c], u[c]); sales = sc*_mean_upto(ts, S, Q/sc)
+    return dict(Q=Q, cr=cr, demand=sc*_mean_upto(ts, S, ts[-1]), sales=sales, profit=delta*sales - k*Q)
+
+
+def whatif(p: dict, delta: float) -> dict:
+    cat = categories()[p["category"]]; r, full = _evaluate(p, delta), _evaluate(p, 1.0)
+    return dict(delta=round(delta, 3), Q=round(r["Q"], 1), critical_ratio=round(r["cr"], 3), expected_demand=round(r["demand"], 2),
+                expected_sales=round(r["sales"], 2), expected_profit_rel=round(r["profit"], 3),
+                profit_at_list=round(full["profit"], 3),
+                inside_A_d=bool(cat["A_d"][0] - 0.005 <= delta <= cat["A_d"][1] + 0.005))
 
 
 def product_svg(p: dict) -> str:
