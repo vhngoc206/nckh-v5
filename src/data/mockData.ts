@@ -11,5 +11,7 @@ export const SHIP_FEE = 25000
 
 export const money = (v: number) => `${Math.round(v).toLocaleString('vi-VN')}₫`
 
+const ORDER = ['Rau lá', 'Trái cây', 'Củ quả', 'Thịt tươi', 'Hải sản', 'Nấm & gia vị']
+const rank = (c: string) => (ORDER.indexOf(c) < 0 ? 99 : ORDER.indexOf(c))
 export const categoriesOf = (products: { category: string }[]) =>
-  [...new Set(products.map((p) => p.category))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }))
+  [...new Set(products.map((p) => p.category))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'vi', { numeric: true }))

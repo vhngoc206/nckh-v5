@@ -58,7 +58,7 @@
 .sm-nav-inner button.active { background: var(--g-soft); color: var(--g-dark); }
 
 /* ---------- Buttons ---------- */
-.sm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 50px; padding: 0 24px; border-radius: 999px; border: 0; font-weight: 700; font-size: 15.5px; cursor: pointer; transition: transform .15s, background .15s, box-shadow .15s; }
+.sm-btn { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 50px; padding: 0 24px; border-radius: 999px; border: 0; font-weight: 700; font-size: 15.5px; cursor: pointer; transition: transform .15s, background .15s, box-shadow .15s; }
 .sm-btn-primary { background: var(--g); color: #fff; box-shadow: 0 10px 22px rgba(14, 138, 75, .3); }
 .sm-btn-primary:hover { background: var(--g-dark); transform: translateY(-1px); }
 .sm-btn-ghost { background: #fff; color: var(--g-dark); box-shadow: inset 0 0 0 1.5px #cfe6d7; }
@@ -216,7 +216,8 @@ img[src*="themealdb.com"] { object-fit: contain !important; }
 }
 @media (max-width: 640px) {
   .sm-container { padding-left: 14px; padding-right: 14px; }
-  .sm-topbar-right { display: none; }
+  .sm-topbar-inner .sm-topbar-right { display: none; }
+  .sm-home .sm-grid > .sm-card:last-child:nth-child(odd) { display: none; }
   .sm-header-main { flex-wrap: wrap; height: auto; gap: 10px 8px; padding-top: 10px; padding-bottom: 12px; }
   .sm-logo { margin-right: auto; }
   .sm-logo-mark { width: 38px; height: 38px; border-radius: 12px; }

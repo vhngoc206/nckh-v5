@@ -62,7 +62,7 @@ import type {
   Review,
   UserProfile,
 } from './types'
-import { money, vouchers } from './data/mockData'
+import { categoriesOf, money, vouchers } from './data/mockData'
 import { api, getToken, setToken, type ModelMeta } from './api'
 import { PricingV5 } from './components/admin/PricingV5'
 
@@ -377,7 +377,7 @@ function App() {
     setIsCheckoutOpen(true)
   }
 
-  categories = [...new Set(items.map((p) => p.category))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }))
+  categories = categoriesOf(items)
   const title = nav.find((x) => x.id === page)?.label
 
   // =========================================================================
