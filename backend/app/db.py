@@ -110,6 +110,33 @@ class Order(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class ProductLot(Base):
+    """Hạn dùng của lô hàng đang bán (admin nhập). Không có dòng nào → coi là hàng mới."""
+    __tablename__ = "product_lots"
+    product_id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    expires_on: Mapped[str] = mapped_column(String(10))                    # YYYY-MM-DD, giờ Việt Nam
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class VoucherUse(Base):
+    __tablename__ = "voucher_uses"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(30), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    order_code: Mapped[str] = mapped_column(String(30))
+    discount: Mapped[float] = mapped_column(Float, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ModelRun(Base):
+    """Mỗi bản kết quả model từng chạy trên web (một dòng cho mỗi lần dựng lại)."""
+    __tablename__ = "model_runs"
+    built_at: Mapped[str] = mapped_column(String(40), primary_key=True)
+    version: Mapped[str] = mapped_column(String(20))
+    summary: Mapped[list] = mapped_column(JSON)                            # [{label, delta, certified, gamma}]
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class AppConfig(Base):
     """Cấu hình lưu trong DB (vd. khóa ký JWT tự sinh) để không phải đặt biến bí mật khi deploy."""
     __tablename__ = "app_config"

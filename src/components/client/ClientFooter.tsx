@@ -44,7 +44,7 @@ export const ClientFooter: React.FC<ClientFooterProps> = ({ setCurrentPage, onSw
       </div>
     </div>
     <div className="sm-container sm-footer-bottom">
-      <span>© 2026 ShopMart</span>
+      <span>© 2026 ShopMart, website demo phục vụ nghiên cứu, không bán hàng thật</span>
       <button onClick={onSwitchToAdmin}>Dành cho quản lý cửa hàng</button>
     </div>
   </footer>

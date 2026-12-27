@@ -39,6 +39,9 @@ export interface Product {
   ratio?: number           // δ đang áp dụng
   sales90?: number
   stockoutDays?: number
+  shelfDays?: number       // hạn dùng khi mới nhập
+  daysLeft?: number | null // số ngày còn bán được (admin nhập), null = hàng mới
+  priceDataMissing?: boolean   // dữ liệu gốc ghi δ = 0 ở mọi ngày
   v5?: V5Info
 }
 

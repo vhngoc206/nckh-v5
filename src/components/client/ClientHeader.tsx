@@ -54,7 +54,7 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
           <span>
             <Truck size={14} /> Miễn phí giao hàng cho đơn từ 300.000₫
           </span>
-          <span className="sm-topbar-right">Mở cửa 7:00 – 21:00 mỗi ngày</span>
+          <span className="sm-topbar-right">Website demo nghiên cứu, không bán hàng thật</span>
         </div>
       </div>
 

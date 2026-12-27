@@ -38,6 +38,12 @@ def cat_label(c: int) -> str:
     return f"Nhóm {c} – {CATEGORIES[c][0]}" if c in CATEGORIES else f"Nhóm hàng {c}"
 
 
+def ratios(h: dict) -> np.ndarray:
+    """Tỉ lệ giá δ theo ngày; δ = 0 trong dữ liệu gốc là thiếu giá nên coi như giá gốc."""
+    d = np.array(h["discount"], float)
+    return np.clip(np.where(d <= 0.01, 1.0, d), 0.5, 1.0)
+
+
 def km_quantile(times_obs, times_cen, q):
     times = np.concatenate([times_obs, times_cen]).astype(float)
     events = np.concatenate([np.ones(len(times_obs)), np.zeros(len(times_cen))])
@@ -74,7 +80,7 @@ def _evaluate(p: dict, delta: float) -> dict:
     """Cầu, lượng đặt và lợi nhuận/ngày cùng lấy từ MỘT phân phối cầu chuẩn hóa u = s/δ^γ (KM, toàn bộ 97 ngày):
     Q = δ^γ·F̂⁻¹(cr);  E[bán] = δ^γ·E[min(u, Q/δ^γ)];  E[lợi nhuận] = δ·E[bán] − k·Q (đơn vị: giá niêm yết)."""
     cat = categories()[p["category"]]; g, k = cat["gamma"], model()["meta"]["k_cost"]
-    h = p["history"]; s = np.array(h["sales"], float); d = np.clip(np.array(h["discount"], float), 0.5, 1.0)
+    h = p["history"]; s = np.array(h["sales"], float); d = ratios(h)
     c = np.array(h["stockout_hours"]) > 0; u = s/d**g; sc = delta**g
     cr = float(np.clip((delta - k)/delta, 0.01, 0.99))
     Q = float(max(min(km_quantile(u[~c], u[c], cr)*sc, Q_CAP[0]*s.max() + Q_CAP[1]), 1.0))
@@ -88,6 +94,11 @@ def whatif(p: dict, delta: float) -> dict:
                 expected_sales=round(r["sales"], 2), expected_profit_rel=round(r["profit"], 3),
                 profit_at_list=round(full["profit"], 3),
                 inside_A_d=bool(cat["A_d"][0] - 0.005 <= delta <= cat["A_d"][1] + 0.005))
+
+
+def curve(p: dict) -> list[dict]:
+    """what-if ở mọi mức giá 0,70–1,00 (bước 0,01) để vẽ đường lãi và kéo thanh giá không phải gọi lại server."""
+    return [dict(whatif(p, i/100), price=price_of(p["base_price"], i/100)) for i in range(70, 101)]
 
 
 def product_svg(p: dict) -> str:
@@ -106,7 +117,7 @@ def price_of(base: int, ratio: float) -> int:
     return int(round(base*ratio/100.0)*100)
 
 
-def to_ui(p: dict, state, rating: tuple[float, int] | None = None) -> dict:
+def to_ui(p: dict, state, rating: tuple[float, int] | None = None, days_left: int | None = None) -> dict:
     """Ghép dữ liệu thật FRN-50K + khuyến nghị V5 + trạng thái bán trên web thành Product của giao diện.
     Phần khách hàng thấy: tên, ảnh, quy cách minh họa (catalog.py); phần quản trị: mã FRN gốc và số liệu model."""
     cat = categories()[p["category"]]; st = p["stats"]; v5 = p["v5"]; d = p["display"]
@@ -131,7 +142,8 @@ def to_ui(p: dict, state, rating: tuple[float, int] | None = None) -> dict:
                dict(label="Bảo quản", value=d["storage"]), dict(label="Dùng ngon nhất", value=f"Trong {d['shelf_days']} ngày"),
                dict(label="Đã bán", value=f"{sold:,}".replace(",", "."))],
         rating=rating[0] if rating else None, reviewCount=rating[1] if rating else 0, badge=badge,
-        ratio=round(ratio, 3), sales90=st["sales_90d"], stockoutDays=st["stockout_days"], sold=sold,
+        ratio=round(ratio, 3), shelfDays=d["shelf_days"], daysLeft=days_left, sales90=st["sales_90d"], stockoutDays=st["stockout_days"],
+        priceDataMissing=bool(p.get("price_missing", max(p["history"]["discount"]) <= 0.01)), sold=sold,
         frn=dict(category=p["category"], label=f"FRN nhóm {p['category']} | CH {p['store_id']} | SP {p['product_id']}"),
         v5=dict(v5, A_d=cat["A_d"], gamma=cat["gamma"], gamma_CI=cat["gamma_CI"], certified=cat["certified"],
                 price=price_of(p["base_price"], v5["delta"])),

@@ -53,7 +53,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
           Đặt hàng thành công!
         </h2>
         <p style={{ color: '#667064', fontSize: '14px', margin: '0 0 20px', lineHeight: 1.6 }}>
-          Cảm ơn bạn <b>{order.customerName}</b> đã mua sắm tại ShopMart. Đơn hàng của bạn đã được tiếp nhận và đang được chuẩn bị.
+          Cảm ơn bạn <b>{order.customerName}</b> đã mua sắm tại ShopMart. Đơn đã được ghi lại. Đây là website demo nên sẽ không có hàng giao đến và bạn không cần trả tiền.
         </p>
 
         {/* Order Details Card */}
@@ -87,7 +87,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
               {order.paymentMethod === 'cod'
                 ? 'Tiền mặt khi nhận (COD)'
                 : order.paymentMethod === 'vietqr'
-                ? 'Chuyển khoản VietQR'
+                ? 'Chuyển khoản VietQR (demo)'
                 : 'Ví điện tử'}
             </b>
           </div>

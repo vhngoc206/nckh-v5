@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os, random, string
-from datetime import timezone
+from datetime import date, timedelta, timezone
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,10 +10,11 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import v5
-from .db import Order, PriceChange, ProductState, Review, SessionLocal, User, now
+from . import dynamic, learning, v5
+from .db import ModelRun, Order, PriceChange, ProductLot, ProductState, Review, SessionLocal, User, VoucherUse, now
 from .security import admin_email, admin_user, check_pw, current_user, get_db, hash_pw, make_token
 
 app = FastAPI(title="ShopMart × Model V5", version="1.0")
@@ -22,6 +23,7 @@ app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS_ORIGINS", 
 
 VOUCHERS = {"TUOINGON": (10, 50000), "FREESHIP": (0, 25000), "CHAOBAN": (15, 40000)}
 UNDO = "Hoàn tác"
+VN = timezone(timedelta(hours=7))          # giờ Việt Nam (máy chủ Vercel chạy giờ UTC)
 FREE_SHIP = 300_000
 SHIP_FEE = 25_000
 STATUSES = ["Chờ xác nhận", "Đang giao", "Đã hoàn thành", "Đã hủy"]
@@ -57,13 +59,30 @@ def ratings(db: Session) -> dict[str, tuple[float, int]]:
     return {pid: (round(float(a), 1), int(n)) for pid, a, n in rows}
 
 
+def today() -> date:
+    return now().astimezone(VN).date()
+
+
+def lots(db: Session) -> dict[str, int]:
+    """Số ngày còn bán được, tính cả hôm nay (0 = đã quá hạn)."""
+    t = today()
+    return {x.product_id: max(0, (date.fromisoformat(x.expires_on) - t).days + 1) for x in db.query(ProductLot)}
+
+
+def ui(db: Session, p: dict) -> dict:
+    return v5.to_ui(p, db.get(ProductState, p["id"]), ratings(db).get(p["id"]), lots(db).get(p["id"]))
+
+
 def user_out(u: User) -> dict:
     return dict(id=u.id, name=u.name, email=u.email, phone=u.phone, address=u.address, role=u.role)
 
 
+def vn_time(t) -> str:
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(VN).strftime("%d/%m/%Y %H:%M")
+
+
 def order_out(o: Order) -> dict:
-    t = o.created_at if o.created_at.tzinfo else o.created_at.replace(tzinfo=timezone.utc)
-    return dict(id=o.code, createdAt=t.astimezone().strftime("%d/%m/%Y %H:%M"), items=o.items, subtotal=o.subtotal,
+    return dict(id=o.code, createdAt=vn_time(o.created_at), items=o.items, subtotal=o.subtotal,
                 discount=o.discount, shippingFee=o.shipping_fee, totalAmount=o.total, customerName=o.customer_name,
                 phone=o.phone, email=o.email, address=o.address, notes=o.notes, paymentMethod=o.payment_method,
                 status=o.status)
@@ -147,8 +166,8 @@ def meta():
 
 @app.get("/api/products")
 def list_products(db: Session = Depends(get_db)):
-    st, rt = states(db), ratings(db)
-    return [v5.to_ui(p, st.get(p["id"]), rt.get(p["id"])) for p in need_model()["products"]]
+    st, rt, lt = states(db), ratings(db), lots(db)
+    return [v5.to_ui(p, st.get(p["id"]), rt.get(p["id"]), lt.get(p["id"])) for p in need_model()["products"]]
 
 
 @app.get("/api/products/{pid}/history")
@@ -176,6 +195,14 @@ def whatif(product: str, delta: float):
         raise HTTPException(400, "δ phải trong [0,5; 1]")
     out = v5.whatif(p, delta); out["price"] = v5.price_of(p["base_price"], delta)
     return out
+
+
+@app.get("/api/v5/curve")
+def v5_curve(product: str):
+    p = products_by_id().get(product)
+    if p is None:
+        raise HTTPException(404, "Không có sản phẩm")
+    return v5.curve(p)
 
 
 # ------------------------------------------------------------------ đánh giá
@@ -235,10 +262,13 @@ def place_order(body: OrderIn, u: User = Depends(current_user), db: Session = De
         if s.stock < it.quantity:
             raise HTTPException(409, f"{p['display']['name']} chỉ còn {s.stock} sản phẩm")
         s.stock -= it.quantity; s.updated_at = now()
-        ui = v5.to_ui(p, s, rt.get(p["id"])); subtotal += ui["current"]*it.quantity
-        items.append(dict(product={k: ui[k] for k in ("id", "name", "category", "image", "unit", "base", "current", "stock", "status")},
+        x = v5.to_ui(p, s, rt.get(p["id"])); subtotal += x["current"]*it.quantity
+        items.append(dict(product={k: x[k] for k in ("id", "name", "category", "image", "unit", "base", "current", "stock", "status")},
                           quantity=it.quantity))
-    pct, cap = VOUCHERS.get((body.voucher or "").upper(), (0, 0))
+    vc = (body.voucher or "").upper()
+    if vc == "CHAOBAN" and db.query(Order).filter(Order.user_id == u.id, Order.status != "Đã hủy").first():
+        raise HTTPException(409, "Mã CHAOBAN chỉ dùng cho đơn đầu tiên")
+    pct, cap = VOUCHERS.get(vc, (0, 0))
     discount = min(cap, subtotal*pct/100) if pct else 0
     ship = 0 if subtotal >= FREE_SHIP or (body.voucher or "").upper() == "FREESHIP" else SHIP_FEE
     code = "SM-" + "".join(random.choices(string.digits, k=6))
@@ -248,7 +278,10 @@ def place_order(body: OrderIn, u: User = Depends(current_user), db: Session = De
               total=max(0, subtotal - discount + ship), customer_name=body.customerName.strip(), phone=body.phone.strip(),
               email=(body.email or u.email).strip(), address=body.address.strip(), notes=body.notes.strip(),
               payment_method=body.paymentMethod if body.paymentMethod in ("cod", "vietqr", "momo") else "cod")
-    db.add(o); db.commit()
+    db.add(o)
+    if vc in VOUCHERS:
+        db.add(VoucherUse(code=vc, user_id=u.id, order_code=code, discount=discount + (SHIP_FEE if vc == "FREESHIP" and subtotal < FREE_SHIP else 0)))
+    db.commit()
     return order_out(o)
 
 
@@ -289,6 +322,11 @@ def set_order_status(code: str, body: StatusIn, _: User = Depends(admin_user), d
     return order_out(o)
 
 
+def order_up_to(db: Session, p: dict) -> int:
+    """Nhập cho đủ Q; kho đang có nhiều hơn Q thì giữ nguyên, không tự làm mất hàng."""
+    return max(get_state(db, p).stock, int(round(p["v5"]["Q"])))
+
+
 def _apply(db: Session, p: dict, ratio: float, stock: int, source: str, uid: int):
     s = get_state(db, p)
     db.add(PriceChange(product_id=p["id"], old_ratio=s.current_ratio, new_ratio=ratio, old_stock=s.stock, new_stock=stock,
@@ -301,15 +339,15 @@ def apply_v5(pid: str, u: User = Depends(admin_user), db: Session = Depends(get_
     p = products_by_id().get(pid)
     if p is None:
         raise HTTPException(404, "Không có sản phẩm")
-    _apply(db, p, p["v5"]["delta"], int(round(p["v5"]["Q"])), "V5", u.id); db.commit()
-    return v5.to_ui(p, db.get(ProductState, pid), ratings(db).get(pid))
+    _apply(db, p, p["v5"]["delta"], order_up_to(db, p), "V5", u.id); db.commit()
+    return ui(db, p)
 
 
 @app.post("/api/admin/apply-v5-all")
 def apply_v5_all(u: User = Depends(admin_user), db: Session = Depends(get_db)):
     tag = "V5#" + "".join(random.choices(string.ascii_lowercase + string.digits, k=8))     # cùng nhãn = cùng một lần bấm
     for p in need_model()["products"]:
-        _apply(db, p, p["v5"]["delta"], int(round(p["v5"]["Q"])), tag, u.id)
+        _apply(db, p, p["v5"]["delta"], order_up_to(db, p), tag, u.id)
     db.commit()
     return list_products(db)
 
@@ -367,7 +405,7 @@ def patch_product(pid: str, body: ProductPatch, u: User = Depends(admin_user), d
     if body.status is not None:
         s.active = body.status != "Tạm ẩn"
     db.commit()
-    return v5.to_ui(p, s, ratings(db).get(pid))
+    return ui(db, p)
 
 
 @app.get("/api/admin/price-history")
@@ -379,8 +417,76 @@ def price_history(_: User = Depends(admin_user), db: Session = Depends(get_db)):
             out.append(dict(id=c.id, productId=c.product_id, name=p["display"]["name"],
                             oldPrice=v5.price_of(p["base_price"], c.old_ratio), newPrice=v5.price_of(p["base_price"], c.new_ratio),
                             oldRatio=c.old_ratio, newRatio=c.new_ratio, oldStock=c.old_stock, newStock=c.new_stock,
-                            source=c.source.split("#")[0], at=c.created_at.strftime("%d/%m/%Y %H:%M")))
+                            source=c.source.split("#")[0], at=vn_time(c.created_at)))
     return out
+
+
+# ------------------------------------------------------------------ hạn dùng, học từ đơn web, số liệu lưu lại
+class LotIn(BaseModel):
+    days: int | None = Field(default=None, ge=1, le=60)       # None = hàng mới, bỏ theo dõi hạn
+
+
+@app.put("/api/admin/products/{pid}/lot")
+def set_lot(pid: str, body: LotIn, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    p = products_by_id().get(pid)
+    if p is None:
+        raise HTTPException(404, "Không có sản phẩm")
+    x = db.get(ProductLot, pid)
+    if body.days is None:
+        if x:
+            db.delete(x)
+    else:
+        e = (today() + timedelta(days=body.days - 1)).isoformat()
+        if x:
+            x.expires_on, x.updated_at = e, now()
+        else:
+            db.add(ProductLot(product_id=pid, expires_on=e))
+    db.commit()
+    return ui(db, p)
+
+
+@app.get("/api/admin/products/{pid}/clearance")
+def clearance(pid: str, stock: int, days: int, _: User = Depends(admin_user)):
+    p = products_by_id().get(pid)
+    if p is None:
+        raise HTTPException(404, "Không có sản phẩm")
+    if not (1 <= stock <= dynamic.MAX_STOCK and 1 <= days <= dynamic.MAX_DAYS):
+        raise HTTPException(400, f"Tính được cho 1–{dynamic.MAX_STOCK} phần và 1–{dynamic.MAX_DAYS} ngày")
+    return dynamic.plan(p, stock, days, today().weekday())
+
+
+@app.get("/api/admin/learning")
+def web_learning(_: User = Depends(admin_user), db: Session = Depends(get_db)):
+    need_model()
+    return learning.summary(db)
+
+
+@app.get("/api/admin/model-runs")
+def model_runs(_: User = Depends(admin_user), db: Session = Depends(get_db)):
+    m = need_model(); b = m["meta"]["built_at"] + "|" + m["meta"]["version"]
+    if db.get(ModelRun, b) is None:
+        db.add(ModelRun(built_at=b, version=m["meta"]["version"],
+                        summary=[dict(label=v5.cat_label(c["category"]), delta=round(c["delta_V5"], 3), certified=c["certified"], gamma=round(c["gamma"], 2))
+                                 for c in m["categories"]]))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+    return [dict(version=r.version, builtAt=r.built_at.split("|")[0][:16].replace("T", " "), at=vn_time(r.first_seen), summary=r.summary)
+            for r in db.query(ModelRun).order_by(ModelRun.first_seen.desc()).limit(20)]
+
+
+@app.get("/api/admin/daily")
+def web_daily(_: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Doanh số web 14 ngày gần nhất và lượt dùng mã giảm giá."""
+    t = today(); D = {(t - timedelta(days=i)).isoformat(): [0, 0, 0.0] for i in range(13, -1, -1)}
+    for o in db.query(Order).filter(Order.status != "Đã hủy", Order.created_at >= now() - timedelta(days=15)):
+        c = o.created_at if o.created_at.tzinfo else o.created_at.replace(tzinfo=timezone.utc); k = c.astimezone(VN).date().isoformat()
+        if k in D:
+            D[k][0] += 1; D[k][1] += sum(i["quantity"] for i in o.items); D[k][2] += o.total
+    vs = db.query(VoucherUse.code, func.count(VoucherUse.id), func.sum(VoucherUse.discount)).group_by(VoucherUse.code).all()
+    return dict(days=[dict(date=k, orders=a, units=b, revenue=r) for k, (a, b, r) in D.items()],
+                vouchers=[dict(code=c, uses=n, discount=float(s or 0)) for c, n, s in vs])
 
 
 @app.get("/api/admin/stats")

@@ -23,6 +23,21 @@ FRN-50K chỉ có tỉ lệ giá δ (giá bán/giá niêm yết), không có gi�
 4. **Đặt hàng PN-KM:** u = s/δ^γ, Kaplan–Meier có kiểm duyệt, Q = δ*^γ·F̂⁻¹(cr), Q ≤ 2·max + 5.
 5. **Chứng nhận an toàn:** mô phỏng 30 seed tune (42200–42229) trên 3 thế giới dựng từ ước lượng của nhóm (dừng / nhảy / trôi), Newey–West + empirical likelihood, Holm α = 0,05. Không được chứng nhận ở cả 3 → giữ giá niêm yết (δ = 1).
 
+### V5.1 (đang chạy trên web)
+
+Công thức CDL-H, Lerner, PN-KM giữ nguyên. Sửa bước chứng nhận trong `model/v51.py`:
+
+- Độ dao động của cầu trong mô phỏng lấy từ dữ liệu (cv phần dư từng chuỗi) thay cho gần Poisson.
+- Chứng nhận đúng chính sách được dùng: giá kẹp trong A_d.
+- Seed chứng nhận 42300–42329, tách khỏi seed tune 42200–42229.
+- δ = 0 trong dữ liệu gốc là thiếu giá: bỏ khỏi ước lượng γ.
+- Báo cáo thêm độ nhạy: γ theo DML, giá vốn 40% và 60%.
+
+Kết quả V5 cũ vẫn nằm trong trường `v5_goc` của `v5_model.json`.
+
+Phần thêm ở backend: `dynamic.py` (giá theo tồn kho, hạn dùng, thứ trong tuần; quy hoạch động, γ thận trọng = đầu CI gần 0) và
+`learning.py` (cập nhật γ từ đơn web; chỉ đề xuất, không tự đổi giá). Bảng mới: `product_lots`, `voucher_uses`, `model_runs`.
+
 ## Chạy trên máy
 
 ```bash

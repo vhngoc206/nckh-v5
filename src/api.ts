@@ -63,6 +63,8 @@ export interface CategoryModel {
   delta_V4: number
   delta_V5: number
   delta_DML: number
+  noise_cv?: number
+  sensitivity?: { case: 'dml' | 'k40' | 'k60'; certified: boolean; worst: number }[]
   mode: 'hoc' | 'gia_co_dinh'
   direction: string
 }
@@ -81,6 +83,7 @@ export interface ModelMeta {
     k_cost: number
     alpha: number
     boot_B: number
+    cert_seeds?: [number, number]
     theta_DML_all: [number, number]
     stockout_day_share: number
     price_note: string
@@ -130,6 +133,48 @@ export interface UndoInfo {
   label: string
 }
 
+export interface Clearance {
+  stock: number
+  days: number
+  delta: number
+  price: number
+  inside_A_d: boolean
+  gamma_used: number
+  path: { day: number; weekday: number; price: number; delta: number; sold: number; left: number }[]
+  revenue: number
+  revenue_list: number
+  waste: number
+  waste_list: number
+}
+
+export interface Learned {
+  category: number
+  label: string
+  lines: number
+  units: number
+  need: number
+  levels: number
+  ready: boolean
+  prior: number
+  prior_CI: [number, number]
+  post: number
+  post_CI: [number, number]
+  delta_now: number
+  delta_new: number
+}
+
+export interface ModelRunRow {
+  version: string
+  builtAt: string
+  at: string
+  summary: { label: string; delta: number; certified: boolean; gamma: number }[]
+}
+
+export interface WebDaily {
+  days: { date: string; orders: number; units: number; revenue: number }[]
+  vouchers: { code: string; uses: number; discount: number }[]
+}
+
 type AuthOut = { token: string; user: UserProfile }
 
 export const api = {
@@ -137,6 +182,7 @@ export const api = {
   products: () => req<Product[]>('/api/products'),
   history: (id: string) => req<ProductHistory>(`/api/products/${encodeURIComponent(id)}/history`),
   whatif: (id: string, delta: number) => req<WhatIf>(`/api/v5/whatif?product=${encodeURIComponent(id)}&delta=${delta}`),
+  curve: (id: string) => req<WhatIf[]>(`/api/v5/curve?product=${encodeURIComponent(id)}`),
   reviews: () => req<Review[]>('/api/reviews'),
   addReview: (productId: string, rating: number, comment: string) => post<Review>('/api/reviews', { productId, rating, comment }),
 
@@ -162,6 +208,13 @@ export const api = {
   applyV5All: () => post<Product[]>('/api/admin/apply-v5-all'),
   patchProduct: (id: string, b: { current?: number; stock?: number; status?: string }) =>
     patch<Product>(`/api/admin/products/${encodeURIComponent(id)}`, b),
+  setLot: (id: string, days: number | null) =>
+    req<Product>(`/api/admin/products/${encodeURIComponent(id)}/lot`, { method: 'PUT', body: JSON.stringify({ days }) }),
+  clearance: (id: string, stock: number, days: number) =>
+    req<Clearance>(`/api/admin/products/${encodeURIComponent(id)}/clearance?stock=${stock}&days=${days}`),
+  learning: () => req<Learned[]>('/api/admin/learning'),
+  modelRuns: () => req<ModelRunRow[]>('/api/admin/model-runs'),
+  webDaily: () => req<WebDaily>('/api/admin/daily'),
   undoInfo: () => req<UndoInfo>('/api/admin/undo'),
   undo: (batch: string) => post<Product[]>('/api/admin/undo', { batch }),
   priceHistory: () => req<PriceChangeRow[]>('/api/admin/price-history'),

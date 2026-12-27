@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from . import v5_core as V
+from . import v5_core as V, v51
 
 PARQUET_URL = ("https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K/"
                "resolve/refs%2Fconvert%2Fparquet/default/{}/0000.parquet")
@@ -90,6 +90,8 @@ def build(cache, boot):
     meta_s = df.groupby("sid")[["city_id", "store_id", "product_id", "first_category_id"]].first()
     CAT = meta_s["first_category_id"].values.astype(int)
     DISC, HOL = piv("discount"), np.nan_to_num(piv("holiday_flag"))
+    MISS = DISC <= v51.MISSING; DISC[MISS] = np.nan                     # δ = 0 là giá bị thiếu, không phải giảm 100%
+    print(f">> bỏ {int(MISS.sum())} dòng có δ = 0 ({int(MISS.all(axis=1).sum())} chuỗi thiếu giá hoàn toàn)", flush=True)
     ACT, TEMP, PREC = np.nan_to_num(piv("activity_flag")), piv("avg_temperature"), np.nan_to_num(piv("precpt"))
     TEMP = np.where(np.isnan(TEMP), np.nanmean(TEMP), TEMP)
     DOW = np.array([pd.Timestamp(d).dayofweek for d in dates]); WEEKEND = (DOW >= 5).astype(int)
@@ -106,6 +108,7 @@ def build(cache, boot):
     # M1 toàn bộ: cầu khôi phục D̂ cho từng dòng
     _, sl_all = np.unique(SV, return_inverse=True)
     CG = V.cdl_h(Y, LST, sl_all, X, S); DHAT = np.full((S, T), np.nan); DHAT[SV, TV] = CG["D_hat"]
+    DHAT = np.where(MISS, OBS/np.clip(1 - LOST, .1, 1), DHAT)              # thiếu giá: khôi phục theo giờ hết hàng, không qua γ
 
     # M1 theo danh mục: γ (CDL-H) + CI bootstrap, γ naive
     top = pd.Series(CV).value_counts().head(N_TOP_CATS).index.astype(int).tolist(); cats = []
@@ -163,6 +166,13 @@ def build(cache, boot):
         print(f"   danh mục {cd['category']}: A_d = [{cd['A_d'][0]:.2f}; {cd['A_d'][1]:.2f}], "
               f"chứng nhận = {ok_c}, δ*_V5 = {cd['delta_V5']:.2f} ({time.time()-T0:.0f}s)", flush=True)
 
+    # V5.1: độ dao động từ dữ liệu, chính sách kẹp A_d, seed chứng nhận riêng, kiểm tra độ nhạy
+    cv = {cd["category"]: float(np.nanmedian([v51.residual_cv(OBS[s], np.nan_to_num(DISC[s]), SO_H[s] > 0, cd["gamma"], int(DOW[0]))
+                                              for s in range(S) if CAT[s] == cd["category"]])) for cd in cats}
+    v51.recertify(cats, cv)
+    for cd in cats:
+        print(f"   V5.1 danh mục {cd['category']}: cv = {cd['noise_cv']:.2f}, chứng nhận = {cd['certified']}, δ* = {cd['delta_V5']:.2f}", flush=True)
+
     # Sản phẩm hiển thị: mỗi danh mục lấy các chuỗi bán nhiều nhất
     cat_of = {cd["category"]: cd for cd in cats}; products = []
     for cd in cats:
@@ -178,7 +188,7 @@ def build(cache, boot):
             pid = f"FRN-{int(ms.city_id)}-{int(ms.store_id)}-{int(ms.product_id)}"
             products.append(dict(
                 id=pid, sid=int(s), city_id=int(ms.city_id), store_id=int(ms.store_id), product_id=int(ms.product_id),
-                category=cd["category"], base_price=base_price(int(ms.product_id)),
+                price_missing=bool(MISS[s].mean() > .5), category=cd["category"], base_price=base_price(int(ms.product_id)),
                 history=dict(sales=[r(x, 2) for x in OBS[s]], demand=[r(x, 2) for x in dh], discount=[r(x, 3) for x in disc],
                              stockout_hours=[int(x) for x in SO_H[s]]),
                 stats=dict(sales_90d=r(np.sum(OBS[s]), 1), stockout_days=int(cens.sum()),
@@ -189,7 +199,7 @@ def build(cache, boot):
     daily = dict(sales=[r(x, 1) for x in np.nansum(OBS, axis=0)], demand=[r(x, 1) for x in np.nansum(DHAT, axis=0)],
                  stockout_share=[r(x) for x in (SO_H > 0).mean(axis=0)], mean_discount=[r(x) for x in np.nanmean(DISC, axis=0)])
     return dict(
-        meta=dict(version="V5", built_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        meta=dict(version="V5.1", cert_seeds=[v51.CERT_SEEDS[0], v51.CERT_SEEDS[-1]], noise_source=f"{S} chuỗi", n_price_missing=int(MISS.sum()), built_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                   source="FreshRetailNet-50K (Dingdong-Inc, Hugging Face) — train + eval", synthetic=False,
                   n_series=int(S), n_days=int(T), n_rows=int(len(df)), date_from=str(pd.Timestamp(dates[0]).date()),
                   date_to=str(pd.Timestamp(dates[-1]).date()), dates=[str(pd.Timestamp(d).date()) for d in dates],

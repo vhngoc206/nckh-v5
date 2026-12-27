@@ -105,7 +105,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <ShieldCheck size={20} color="var(--forest)" />
             <h3 style={{ margin: 0, fontFamily: 'var(--serif)', fontSize: '20px' }}>
-              Thanh toán an toàn ShopMart
+              Đặt hàng (website demo)
             </h3>
           </div>
           <button className="icon-button" onClick={onClose} title="Đóng">
@@ -193,8 +193,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               >
                 <QrCode size={18} color="var(--forest)" />
                 <div style={{ flex: 1 }}>
-                  <b>Chuyển khoản VietQR tức thời</b>
-                  <small>Quét mã QR tự động điền số tiền và nội dung chuyển khoản</small>
+                  <b>Chuyển khoản VietQR (demo)</b>
+                  <small>Bản demo, không phát sinh chuyển khoản</small>
                 </div>
                 {paymentMethod === 'vietqr' && (
                   <CheckCircle2 size={16} color="var(--forest)" />
@@ -208,8 +208,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               >
                 <Wallet size={18} color="#d82d8b" />
                 <div style={{ flex: 1 }}>
-                  <b>Ví MoMo / VNPay</b>
-                  <small>Thanh toán qua ví điện tử tiện lợi</small>
+                  <b>Ví MoMo (demo)</b>
+                  <small>Bản demo, không trừ tiền trong ví</small>
                 </div>
                 {paymentMethod === 'momo' && (
                   <CheckCircle2 size={16} color="var(--forest)" />
@@ -217,21 +217,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             </div>
 
-            {/* QR Simulation if selected */}
-            {paymentMethod === 'vietqr' && (
-              <div className="qr-preview-box">
-                <div style={{ fontSize: '12px', fontWeight: 600, color: '#333', marginBottom: '8px' }}>
-                  Mã QR thanh toán chuyển khoản:
-                </div>
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=247-SHOPMART-${totalAmount}`}
-                  alt="VietQR Code"
-                />
-                <div style={{ fontSize: '11px', color: '#666' }}>
-                  Ngân hàng: <b>MBBank</b> | STK: <b>0988889999</b> | Số tiền: <b>{money(totalAmount)}</b>
-                </div>
-              </div>
-            )}
+            <p className="demo-line">
+              Đây là website demo của nhóm nghiên cứu. Đơn hàng chỉ để thử, bạn không cần trả tiền và sẽ không có hàng giao đến.
+            </p>
           </div>
 
           {/* Right Column: Order Summary */}

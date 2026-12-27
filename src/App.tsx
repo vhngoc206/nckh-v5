@@ -18,7 +18,6 @@ import {
   Menu,
   Package,
   Pencil,
-  Plus,
   Search,
   Settings,
   ShieldCheck,
@@ -49,6 +48,7 @@ import {
 import './App.css'
 import './client.css'
 import './store.css'
+import './admin.css'
 
 // Types & Mock Data
 import type {
@@ -65,6 +65,9 @@ import type {
 import { categoriesOf, money, vouchers } from './data/mockData'
 import { api, getToken, setToken, type ModelMeta } from './api'
 import { PricingV5 } from './components/admin/PricingV5'
+import { AdminHelp } from './components/admin/AdminHelp'
+import { WebStats } from './components/admin/WebStats'
+import { actionOf, catName, changeOf, isLow, needStock, pctOf, targetStock, verdictOf, VERDICT_LABEL } from './components/admin/shared'
 
 // Danh mục = các nhóm hàng có trong dữ liệu thật (cập nhật mỗi lần App render từ danh sách sản phẩm)
 let categories: Category[] = []
@@ -135,7 +138,6 @@ function App() {
   const [notice, setNotice] = useState(false)
   const [account, setAccount] = useState(false)
   const [period, setPeriod] = useState('Toàn bộ 97 ngày')
-  const [faq, setFaq] = useState(0)
   const [settings, setSettings] = useState<SettingsData>(() =>
     stored('shopmart-settings', {
       storeName: 'ShopMart',
@@ -206,6 +208,11 @@ function App() {
     return () => clearTimeout(t)
   }, [toast])
 
+  // Đổi trang quản trị thì về đầu trang
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [page, viewMode])
+
   // Filtered products for admin
   const filtered = useMemo(
     () =>
@@ -213,7 +220,7 @@ function App() {
         (p) =>
           `${p.name} ${p.id} ${p.category}`.toLowerCase().includes(query.toLowerCase()) &&
           (category === 'Tất cả' || p.category === category) &&
-          (stock === 'Tất cả tồn kho' || (stock === 'Sắp hết' ? p.stock < 10 : p.stock >= 10))
+          (stock === 'Tất cả tồn kho' || (stock === 'Sắp hết' ? isLow(p) : !isLow(p)))
       ),
     [items, query, category, stock]
   )
@@ -379,6 +386,8 @@ function App() {
 
   categories = categoriesOf(items)
   const title = nav.find((x) => x.id === page)?.label
+  const waiting = orders.filter((o) => o.status === 'Chờ xác nhận').length
+  const lowCount = items.filter((p) => p.v5 && isLow(p)).length
 
   // =========================================================================
   // VIEW MODE: CLIENT (CUSTOMER PORTAL)
@@ -597,7 +606,7 @@ function App() {
               transition: 'background 0.2s',
             }}
           >
-            <Store size={15} /> 🛍️ Xem Cửa hàng Khách
+            <Store size={15} /> Xem cửa hàng
           </button>
         </div>
 
@@ -614,7 +623,7 @@ function App() {
             >
               <Icon size={18} />
               <span>{label}</span>
-              {id === 'orders' && orders.length > 0 && (
+              {id === 'orders' && waiting > 0 && (
                 <span
                   style={{
                     marginLeft: 'auto',
@@ -626,7 +635,7 @@ function App() {
                     fontWeight: 700,
                   }}
                 >
-                  {orders.length}
+                  {waiting}
                 </span>
               )}
               {page === id && <i className="active-mark" />}
@@ -665,11 +674,11 @@ function App() {
           </div>
           <div className="upgrade-card">
             <span>
-              <Sparkles size={13} /> NÂNG CẤP NGAY
+              <Sparkles size={13} /> MỚI DÙNG LẦN ĐẦU?
             </span>
-            <p>Mở khóa thêm tính năng mạnh mẽ hơn.</p>
-            <button onClick={() => setToast('Gói nâng cấp ShopMart sắp ra mắt')}>
-              Tìm hiểu thêm <ArrowRight size={13} />
+            <p>Xem cách đổi giá và nghĩa của các ký hiệu.</p>
+            <button onClick={() => setPage('help')}>
+              Mở hướng dẫn <ArrowRight size={13} />
             </button>
           </div>
         </div>
@@ -694,10 +703,13 @@ function App() {
             <Search size={16} />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm sản phẩm, đơn hàng, khách hàng..."
+              onChange={(e) => {
+                setQuery(e.target.value)
+                if (page !== 'pricing' && page !== 'products') setPage('products')
+              }}
+              placeholder="Tìm sản phẩm"
+              aria-label="Tìm sản phẩm"
             />
-            <kbd>⌘ K</kbd>
           </label>
 
           <div className="top-actions">
@@ -716,13 +728,13 @@ function App() {
                 onClick={() => setNotice(!notice)}
               >
                 <Bell size={18} />
-                <i />
+                {waiting + lowCount > 0 && <i />}
               </button>
               {notice && (
                 <div className="popover notification-popover">
-                  <b>Thông báo mới</b>
-                  <p>{orders.length} đơn hàng được đặt từ khách</p>
-                  <p>5 sản phẩm sắp hết hàng</p>
+                  <b>Cần để ý</b>
+                  <p>{waiting} đơn đang chờ xác nhận</p>
+                  <p>{lowCount} sản phẩm sắp hết hàng</p>
                   <button
                     className="text-action"
                     onClick={() => {
@@ -809,7 +821,7 @@ function App() {
           )}
 
           {page === 'pricing' && (
-            <PricingV5 products={items} onProducts={setItems} toast={setToast} />
+            <PricingV5 products={items} onProducts={setItems} toast={setToast} query={query} />
           )}
 
           {page === 'reports' && (
@@ -826,18 +838,17 @@ function App() {
             <SettingsPage
               settings={settings}
               setSettings={updateSettings}
+              user={currentUser}
               save={() => setToast('Cài đặt đã được lưu')}
             />
           )}
 
-          {page === 'help' && <Help faq={faq} setFaq={setFaq} toast={setToast} />}
+          {page === 'help' && <AdminHelp />}
         </main>
 
         <footer className="page-footer">
           <span>© 2026 ShopMart Pricing Studio</span>
-          <span>
-            <i className="footer-pulse" /> Dữ liệu cập nhật vừa xong
-          </span>
+          <span>Website demo của nhóm nghiên cứu, dữ liệu bán FreshRetailNet-50K</span>
         </footer>
       </div>
 
@@ -1009,9 +1020,10 @@ function Overview({
   const wk = meta ? sum(last(meta.daily.sales, 7)) : 0
   const prevWk = meta ? sum(meta.daily.sales.slice(n - 14, n - 7)) : 0
   const lostShare = meta ? 1 - sum(meta.daily.sales) / Math.max(sum(meta.daily.demand), 1e-9) : 0
-  const recs = [...products]
-    .filter((p) => p.v5)
-    .sort((a, b) => Math.abs(b.v5!.price / b.current - 1) - Math.abs(a.v5!.price / a.current - 1))
+  const change = products.filter((p) => p.v5 && actionOf(p) !== 'keep')
+  const need = products.filter((p) => needStock(p) > 0).length
+  const recs = [...change]
+    .sort((a, b) => Math.abs(changeOf(b)) - Math.abs(changeOf(a)))
     .slice(0, 3)
   const hello = new Date().getHours() < 11 ? 'Chào buổi sáng' : new Date().getHours() < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'
   return (
@@ -1025,11 +1037,13 @@ function Overview({
           </h2>
           <p className="font-sans">
             {meta
-              ? `Model V5 đã dựng trên ${meta.meta.n_series} chuỗi bán thật (${meta.meta.date_from} → ${meta.meta.date_to}).`
+              ? change.length || need
+                ? `Hôm nay có ${change.length} sản phẩm nên đổi giá và ${need} sản phẩm cần nhập thêm.`
+                : 'Giá và kho đang khớp với khuyến nghị, chưa cần làm gì thêm.'
               : 'Đang tải kết quả model V5…'}
           </p>
           <button className="button button-light font-sans" onClick={() => go('pricing')}>
-            Xem khuyến nghị V5 <ArrowRight size={15} />
+            Xem khuyến nghị <ArrowRight size={15} />
           </button>
         </div>
         <div className="banner-image" role="img" aria-label="Quầy hàng tươi" />
@@ -1051,33 +1065,33 @@ function Overview({
           note="không tính đơn hủy"
         />
         <Metric
-          label="Bán thật 7 ngày cuối"
+          label="Bán được 7 ngày cuối"
           value={Math.round(wk).toLocaleString('vi-VN')}
           change={prevWk ? `${(((wk / prevWk) - 1) * 100).toFixed(1).replace('.', ',')}%` : '–'}
           icon={ShoppingBag}
           tone="green"
-          note="so với tuần trước (FRN-50K)"
+          note="so với tuần trước"
           trend={last(meta?.daily.sales, 14)}
           down={wk < prevWk}
         />
         <Metric
-          label="Ngày có hết hàng"
+          label="Số ngày bị hết hàng"
           value={meta ? `${(meta.meta.stockout_day_share * 100).toFixed(1).replace('.', ',')}%` : '–'}
           change={`${(lostShare * 100).toFixed(1).replace('.', ',')}%`}
           icon={Package}
           tone="gray"
-          note="cầu bị mất (CDL-H)"
+          note="nhu cầu bị mất theo"
           trend={last(meta?.daily.stockout_share, 14).map((x) => x * 100)}
           trendTone="red"
           down
         />
         <Metric
-          label="Nhóm được chứng nhận"
+          label="Nhóm hàng được giảm giá"
           value={meta ? `${meta.categories.filter((c) => c.certified).length}/${meta.categories.length}` : '–'}
-          change={meta ? `θ = ${meta.meta.theta_DML_all[0].toFixed(2)}` : '–'}
+          change="đã qua kiểm tra"
           icon={Gauge}
           tone="brown"
-          note="dùng giá học V5"
+          note="nhóm khác giữ giá gốc"
         />
       </section>
 
@@ -1085,18 +1099,16 @@ function Overview({
         <section className="panel trend-panel">
           <div className="panel-heading">
             <div>
-              <h3>Bán thật và cầu khôi phục</h3>
+              <h3>Bán được và khách muốn mua</h3>
             </div>
-            <button className="select-button" onClick={() => go('pricing')}>
-              28 ngày cuối <ChevronDown size={14} />
-            </button>
+            <span className="ov-note">28 ngày cuối của dữ liệu</span>
           </div>
           <div className="chart-legend">
             <span>
-              <i className="legend-dot revenue-dot" /> Bán thật
+              <i className="legend-dot revenue-dot" /> Bán được
             </span>
             <span>
-              <i className="legend-dot price-dot" /> Cầu khôi phục (V5)
+              <i className="legend-dot price-dot" /> Khách muốn mua (ước tính)
             </span>
           </div>
           <div className="chart-area">
@@ -1116,8 +1128,8 @@ function Overview({
                 <XAxis dataKey="d" axisLine={false} tickLine={false} tick={{ fill: '#8b9086', fontSize: 11 }} interval={6} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: '#8b9086', fontSize: 10 }} />
                 <Tooltip />
-                <Area dataKey="price" name="Cầu khôi phục" stroke="#c58b45" strokeWidth={2} fill="url(#priceFill)" />
-                <Area dataKey="rev" name="Bán thật" stroke="#2d6a4f" strokeWidth={2.5} fill="url(#fill)" />
+                <Area dataKey="price" name="Khách muốn mua" stroke="#c58b45" strokeWidth={2} fill="url(#priceFill)" />
+                <Area dataKey="rev" name="Bán được" stroke="#2d6a4f" strokeWidth={2.5} fill="url(#fill)" />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -1134,7 +1146,7 @@ function Overview({
         <section className="panel recommendations-panel">
           <div className="recommend-heading">
             <div>
-              <h3>Khuyến nghị V5</h3>
+              <h3>Nên đổi giá trước</h3>
             </div>
             <button onClick={() => go('pricing')}>
               Xem tất cả <ArrowRight size={14} />
@@ -1148,8 +1160,7 @@ function Overview({
                 <div>
                   <b>{p.name}</b>
                   <p>
-                    {Math.abs(ch) < 0.05 ? 'Giữ giá' : ch < 0 ? `Giảm ${(-ch).toFixed(1)}%` : `Tăng ${ch.toFixed(1)}%`}, đặt{' '}
-                    {Math.round(p.v5!.Q)} đơn vị
+                    {ch < 0 ? 'Giảm' : 'Tăng'} từ {money(p.current)} {ch < 0 ? 'xuống' : 'lên'} {money(p.v5!.price)}
                   </p>
                 </div>
                 <button className="round-arrow" onClick={() => go('pricing')} aria-label="Xem khuyến nghị">
@@ -1158,6 +1169,7 @@ function Overview({
               </div>
             )
           })}
+          {!recs.length && <p className="ov-empty">Không còn sản phẩm nào cần đổi giá.</p>}
         </section>
       </div>
 
@@ -1165,24 +1177,24 @@ function Overview({
         <section className="panel factors-panel">
           <div className="panel-heading">
             <div>
-              <h3>Độ co giãn theo nhóm hàng</h3>
+              <h3>Giá khuyến nghị theo nhóm hàng</h3>
             </div>
             <button className="icon-button" onClick={() => go('pricing')}>
               <ArrowRight size={17} />
             </button>
           </div>
           <div className="factor-cards">
-            {(meta?.categories ?? []).slice(0, 3).map((c) => (
+            {(meta?.categories ?? []).map((c) => (
               <div className="factor-card" key={c.category}>
                 <div className="factor-label">
-                  <b>{c.label}</b>
-                  <span>γ {c.gamma.toFixed(2)}</span>
+                  <b>{catName(c.label)}</b>
+                  <span>{c.delta_V5 > 0.995 ? 'Giá gốc' : `${pctOf(c.delta_V5)} giá gốc`}</span>
                 </div>
                 <div className={`factor-meter ${c.certified ? 'factor-green' : 'factor-orange'}`}>
-                  <i style={{ width: `${Math.min(100, (Math.abs(c.gamma) / 4) * 100)}%` }} />
+                  <i style={{ width: `${c.delta_V5 * 100}%` }} />
                 </div>
                 <small>
-                  {c.certified ? `Giá học δ* = ${c.delta_V5.toFixed(2)}` : 'Chưa chứng nhận, giữ giá niêm yết'}
+                  {VERDICT_LABEL[verdictOf(c)]}
                 </small>
               </div>
             ))}
@@ -1192,13 +1204,13 @@ function Overview({
         <section className="partner-banner">
           <div className="partner-copy">
             <h3>
-              Mô hình V5,
+              Vì sao ra
               <br />
-              dữ liệu thật.
+              giá này?
             </h3>
-            <p>Xem công thức và kết quả chứng nhận của từng nhóm hàng.</p>
+            <p>Xem 5 bước tính giá bằng số thật của từng nhóm hàng.</p>
             <button onClick={() => go('pricing')}>
-              Mở trang mô hình <ArrowRight size={14} />
+              Xem cách tính <ArrowRight size={14} />
             </button>
           </div>
           <div className="partner-image" role="img" aria-label="Không gian xanh" />
@@ -1218,31 +1230,30 @@ function AdminOrdersView({
   return (
     <>
       <Heading
-        title="Quản lý Đơn hàng"
-        description={`Hệ thống ghi nhận ${orders.length} đơn hàng từ khách hàng trực tuyến.`}
+        title="Đơn hàng"
+        description={`${orders.length} đơn khách đặt trên cửa hàng.`}
       />
       <div className="table-panel">
-        <div className="table-heading">
-          <div>
-            <h3>Danh sách đơn hàng</h3>
-            <p>Đồng bộ thời gian thực từ giao diện mua hàng của khách.</p>
-          </div>
-        </div>
         <div className="table-scroll">
-          <table>
+          <table className="orders-table">
             <thead>
               <tr>
-                <th>MÃ ĐƠN</th>
-                <th>KHÁCH HÀNG</th>
-                <th>SẢN PHẨM</th>
-                <th>TỔNG TIỀN</th>
-                <th>THANH TOÁN</th>
-                <th>THỜI GIAN</th>
-                <th>TRẠNG THÁI</th>
-                <th>THAO TÁC</th>
+                <th>Mã đơn</th>
+                <th>Khách hàng</th>
+                <th>Sản phẩm</th>
+                <th>Tổng tiền</th>
+                <th>Thanh toán</th>
+                <th>Thời gian</th>
+                <th>Trạng thái</th>
+                <th>Đổi trạng thái</th>
               </tr>
             </thead>
             <tbody>
+              {!orders.length && (
+                <tr>
+                  <td colSpan={8}>Chưa có đơn nào. Đơn mới của khách sẽ hiện ở đây.</td>
+                </tr>
+              )}
               {orders.map((o) => (
                 <tr key={o.id}>
                   <td>
@@ -1256,7 +1267,7 @@ function AdminOrdersView({
                       </small>
                     </div>
                   </td>
-                  <td>{o.items.map((i) => `${i.product.name} (x${i.quantity})`).join(', ')}</td>
+                  <td className="wrap">{o.items.map((i) => `${i.product.name} (x${i.quantity})`).join(', ')}</td>
                   <td>
                     <b style={{ color: 'var(--forest)' }}>{money(o.totalAmount)}</b>
                   </td>
@@ -1273,7 +1284,7 @@ function AdminOrdersView({
                       style={{
                         padding: '4px 8px',
                         borderRadius: '4px',
-                        fontSize: '11px',
+                        fontSize: '13px',
                         fontWeight: 600,
                         background:
                           o.status === 'Chờ xác nhận'
@@ -1348,7 +1359,7 @@ function Products({
     <>
       <Heading
         title="Sản phẩm"
-        description={`${total} chuỗi cửa hàng × sản phẩm thật từ FreshRetailNet-50K.`}
+        description={`${total} sản phẩm đang có trên cửa hàng.`}
         action={
           <span className="data-source-chip">
             <Leaf size={13} /> Dữ liệu bán thật FRN-50K
@@ -1398,9 +1409,6 @@ function Products({
         <span>
           Hiển thị <b>{products.length}</b> trên tổng số sản phẩm
         </span>
-        <span>
-          <i className="status-dot" /> Giá được đồng bộ
-        </span>
       </div>
       {products.length ? (
         <div className="product-grid">
@@ -1426,17 +1434,18 @@ function Products({
                     <Ellipsis size={18} />
                   </button>
                 </div>
-                <div className="product-sku">MÃ {p.id}</div>
+                <div className="product-sku">{p.unit}</div>
                 <div className="price-pair">
                   <span>Giá hiện tại</span>
                   <b>{money(p.current)}</b>
                 </div>
                 <div className="product-bottom">
-                  <span className={`stock-label ${p.stock < 10 ? 'stock-low' : ''}`}>
+                  <span className={`stock-label ${isLow(p) ? 'stock-low' : ''}`}>
                     <i />
-                    {p.stock < 10 ? `Còn ${p.stock}` : `Kho: ${p.stock}`}
+                    {isLow(p) ? `Sắp hết, còn ${p.stock}` : `Kho ${p.stock}`}
+                    {needStock(p) > 0 && `, nên có ${targetStock(p)}`}
                   </span>
-                  <span>V5 {p.v5 ? money(p.v5.price) : '–'}</span>
+                  <span>Đề xuất {p.v5 ? money(p.v5.price) : '–'}</span>
                 </div>
                 <div className="product-actions">
                   <button onClick={() => edit(p)}>
@@ -1445,7 +1454,7 @@ function Products({
                   <button
                     className="danger-action"
                     onClick={() => remove(p)}
-                    aria-label="Xóa sản phẩm"
+                    aria-label="Tạm ẩn sản phẩm"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -1471,7 +1480,7 @@ function Products({
         </div>
       )}
       <div className="catalog-foot">
-        Giá V5 = giá niêm yết × δ* do model V5 khuyến nghị (xem trang Định giá động).
+        Giá đề xuất do model V5 tính, xem lý do ở trang Định giá động.
         <span>{products.length} kết quả</span>
       </div>
     </>
@@ -1504,7 +1513,7 @@ function Reports({
   }))
   const data = byCat.map((d) => ({ name: d.name, value: units ? Math.round((d.units / units) * 1000) / 10 : 0 }))
   const valid = orders.filter((o) => o.status !== 'Đã hủy')
-  const days = period === '7 ngày qua' ? 7 : period === 'Tháng này' ? 28 : meta?.dates.length ?? 90
+  const days = period === '7 ngày cuối' ? 7 : period === '28 ngày cuối' ? 28 : meta?.dates.length ?? 90
   const weekly = meta
     ? Array.from({ length: Math.ceil(meta.dates.length / 7) }, (_, w) => ({
         d: `T${w + 1}`,
@@ -1517,29 +1526,29 @@ function Reports({
     : []
   const meanDisc = disc.length ? sum(disc.map((x) => x.price)) / disc.length : 1
   const lost = meta ? 1 - sum(meta.daily.sales) / Math.max(sum(meta.daily.demand), 1e-9) : 0
-  const sims = (meta?.categories ?? []).slice(0, 3).map((c) => {
+  const sims = (meta?.categories ?? []).map((c) => {
     const st = c.certificate.find((w) => w.world === 'stat')!
     const mx = Math.max(st.profit_v5, st.profit_fixed, 1e-9)
-    return { label: c.label, a: (st.profit_fixed / mx) * 90, b: (st.profit_v5 / mx) * 90, v: (st.profit_v5 / st.profit_fixed - 1) * 100 }
+    return { label: catName(c.label), a: (st.profit_fixed / mx) * 90, b: (st.profit_v5 / mx) * 90, v: (st.profit_v5 / st.profit_fixed - 1) * 100 }
   })
   const vi = (x: number, d = 1) => x.toFixed(d).replace('.', ',')
   return (
     <>
       <Heading
         title="Báo cáo"
-        description="Số liệu bán thật FRN-50K, cầu khôi phục và kết quả mô phỏng của model V5."
+        description="Số liệu bán thật, nhu cầu bị mất do hết hàng và kết quả mô phỏng của model V5."
         action={
           <div className="report-actions">
             <label className="select-button">
               <select value={period} onChange={(e) => setPeriod(e.target.value)}>
-                <option>7 ngày qua</option>
-                <option>Tháng này</option>
+                <option>7 ngày cuối</option>
+                <option>28 ngày cuối</option>
                 <option>Toàn bộ 97 ngày</option>
               </select>
               <ChevronDown size={14} />
             </label>
             <button className="button button-primary" onClick={exportCsv}>
-              <Download size={15} /> Xuất Excel
+              <Download size={15} /> Xuất CSV
             </button>
             <button className="button button-outline" onClick={() => window.print()}>
               PDF
@@ -1548,25 +1557,25 @@ function Reports({
         }
       />
       <div className="metrics-grid report-metrics">
-        <Metric label="Bán thật (sản phẩm đang bán)" value={Math.round(units).toLocaleString('vi-VN')} change="97 ngày" icon={TrendingUp} tone="sage" note="đơn vị, FRN-50K" />
-        <Metric label="Cầu bị mất do hết hàng" value={`${vi(lost * 100)}%`} change="CDL-H" icon={Activity} tone="peach" note="trên tổng cầu khôi phục" down />
+        <Metric label="Đã bán, các món trên web" value={Math.round(units).toLocaleString('vi-VN')} change="97 ngày" icon={TrendingUp} tone="sage" note="dữ liệu thật" />
+        <Metric label="Nhu cầu mất do hết hàng" value={`${vi(lost * 100)}%`} change="ước tính" icon={Activity} tone="peach" note="trên tổng nhu cầu" down />
         <Metric label="Đơn hàng web" value={String(valid.length)} change={money(sum(valid.map((o) => o.totalAmount)))} icon={ShoppingBag} tone="lilac" note="lưu trong cơ sở dữ liệu" />
-        <Metric label="Mức giá thực tế TB" value={`δ = ${vi(meanDisc, 2)}`} change={period} icon={Tag} tone="yellow" note="giá bán / giá niêm yết" />
+        <Metric label="Giá bán trung bình" value={`${vi(meanDisc * 100, 0)}%`} change={period} icon={Tag} tone="yellow" note="so với giá gốc" />
       </div>
       <div className="reports-chart-grid">
         <section className="panel report-revenue">
           <div className="panel-heading">
             <div>
-              <h3>Bán thật & cầu khôi phục theo tuần</h3>
+              <h3>Bán được và khách muốn mua theo tuần</h3>
             </div>
             <span>{period}</span>
           </div>
           <div className="chart-legend">
             <span>
-              <i className="legend-dot revenue-dot" /> Bán thật
+              <i className="legend-dot revenue-dot" /> Bán được
             </span>
             <span>
-              <i className="legend-dot price-dot" /> Cầu khôi phục
+              <i className="legend-dot price-dot" /> Khách muốn mua (ước tính)
             </span>
           </div>
           <div className="report-chart">
@@ -1576,8 +1585,8 @@ function Reports({
                 <XAxis dataKey="d" />
                 <YAxis />
                 <Tooltip />
-                <Bar dataKey="rev" name="Bán thật" fill="#286747" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="price" name="Cầu khôi phục" fill="#d5b77e" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="rev" name="Bán được" fill="#286747" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="price" name="Khách muốn mua" fill="#d5b77e" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -1621,7 +1630,7 @@ function Reports({
         <section className="panel strategy-panel">
           <div className="panel-heading">
             <div>
-              <h3>Giá cố định → V5 (mô phỏng, seed tune)</h3>
+              <h3>Lãi khi để V5 tự học giá, so với bán giá gốc (mô phỏng)</h3>
             </div>
           </div>
           {sims.map((x) => (
@@ -1638,7 +1647,7 @@ function Reports({
         <section className="panel price-report">
           <div className="panel-heading">
             <div>
-              <h3>Mức giá thực tế δ theo ngày</h3>
+              <h3>Mức giá bán theo ngày, so với giá gốc</h3>
             </div>
           </div>
           <div className="mini-line-chart">
@@ -1648,21 +1657,22 @@ function Reports({
                 <XAxis dataKey="d" />
                 <YAxis hide domain={[0.7, 1]} />
                 <Tooltip />
-                <Area dataKey="price" name="δ trung bình" stroke="#b08a51" fill="#e9dcc0" />
+                <Area dataKey="price" name="Tỉ lệ giá" stroke="#b08a51" fill="#e9dcc0" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
           <div className="price-report-foot">
-            <span>δ trung bình</span>
-            <b>{vi(meanDisc, 3)}</b>
+            <span>Trung bình cả kỳ</span>
+            <b>{vi(meanDisc * 100)}% giá gốc</b>
           </div>
         </section>
       </div>
+      <WebStats />
       <div className="report-note">
         <Sparkles size={17} />
         <span>
           <b>Nguồn số liệu</b>
-          <small>{meta ? meta.meta.source : 'FreshRetailNet-50K'} – lợi nhuận mô phỏng ở thế giới dừng của từng nhóm.</small>
+          <small>{meta ? meta.meta.source : 'FreshRetailNet-50K'} – lãi mô phỏng tính ở tình huống thị trường ổn định; nhóm chưa qua kiểm tra an toàn vẫn bán giá gốc.</small>
         </span>
         <span>{products.length} sản phẩm đang theo dõi</span>
       </div>
@@ -1674,7 +1684,9 @@ function SettingsPage({
   settings,
   setSettings,
   save,
+  user,
 }: {
+  user: UserProfile | null
   settings: SettingsData
   setSettings: (s: SettingsData) => void
   save: () => void
@@ -1682,7 +1694,7 @@ function SettingsPage({
   const update = <K extends keyof SettingsData>(key: K, value: SettingsData[K]) =>
     setSettings({ ...settings, [key]: value })
   const toggle = (
-    key: 'dynamicPricing' | 'autoUpdate' | 'emailAlerts' | 'lowStockAlerts',
+    _key: 'dynamicPricing' | 'autoUpdate' | 'emailAlerts' | 'lowStockAlerts',
     label: string,
     desc: string
   ) => (
@@ -1693,9 +1705,10 @@ function SettingsPage({
       </span>
       <button
         role="switch"
-        aria-checked={settings[key]}
-        className={`toggle ${settings[key] ? 'on' : ''}`}
-        onClick={() => update(key, !settings[key])}
+        disabled
+        aria-checked={false}
+        aria-label={`${label}, chưa hoạt động`}
+        className="toggle"
       >
         <i />
       </button>
@@ -1705,7 +1718,7 @@ function SettingsPage({
     <>
       <Heading
         title="Cài đặt"
-        description="Quản lý cửa hàng, thông báo và cách hệ thống tự vận hành."
+        description="Thông tin lưu trên thiết bị này. Các mục ghi “chưa hoạt động” chưa nối với hệ thống."
         action={
           <button className="button button-primary" onClick={save}>
             <Check size={16} /> Lưu thay đổi
@@ -1762,8 +1775,8 @@ function SettingsPage({
                 <Gauge size={18} />
               </span>
               <div>
-                <h3>Định giá động</h3>
-                <p>Kiểm soát tự động hóa và biên độ thay đổi giá.</p>
+                <h3>Tự động đổi giá (chưa hoạt động)</h3>
+                <p>Hiện giá chỉ đổi khi bạn bấm áp dụng ở trang Định giá động.</p>
               </div>
             </div>
             {toggle(
@@ -1781,6 +1794,7 @@ function SettingsPage({
                 Giá sàn tối thiểu
                 <input
                   type="number"
+                  disabled
                   value={settings.minPrice}
                   onChange={(e) => update('minPrice', +e.target.value)}
                 />
@@ -1789,6 +1803,7 @@ function SettingsPage({
                 Mức tăng giá tối đa (%)
                 <input
                   type="number"
+                  disabled
                   value={settings.maxIncrease}
                   onChange={(e) => update('maxIncrease', +e.target.value)}
                 />
@@ -1801,8 +1816,8 @@ function SettingsPage({
                 <Bell size={18} />
               </span>
               <div>
-                <h3>Thông báo</h3>
-                <p>Chọn các cập nhật bạn muốn nhận.</p>
+                <h3>Thông báo (chưa hoạt động)</h3>
+                <p>Hiện chưa gửi email. Xem mục cần để ý ở biểu tượng chuông.</p>
               </div>
             </div>
             {toggle(
@@ -1813,42 +1828,23 @@ function SettingsPage({
             {toggle(
               'lowStockAlerts',
               'Cảnh báo tồn kho thấp',
-              'Thông báo khi sản phẩm còn dưới 10 đơn vị'
+              'Báo khi kho còn dưới một nửa lượng nên có'
             )}
           </section>
         </div>
         <aside className="settings-aside">
           <div className="settings-profile">
-            <span className="profile-avatar large-avatar">TA</span>
-            <b>Thùy Anh</b>
+            <span className="profile-avatar large-avatar">{initials(user?.name)}</span>
+            <b>{user?.name ?? 'Quản trị viên'}</b>
             <small>Quản trị viên cửa hàng</small>
             <span className="role-badge">
               <ShieldCheck size={13} /> Toàn quyền quản trị
             </span>
           </div>
-          <section className="panel access-panel">
-            <h3>Thành viên cửa hàng</h3>
-            <div className="team-row">
-              <span className="mini-avatar">TA</span>
-              <span>
-                <b>Thùy Anh</b>
-                <small>Quản trị viên</small>
-              </span>
-              <span>Chủ cửa hàng</span>
-            </div>
-            <button
-              className="button button-outline full-width"
-              onClick={() =>
-                alert('Tính năng mời thành viên khả dụng khi kết nối tài khoản cửa hàng.')
-              }
-            >
-              + Mời thành viên
-            </button>
-          </section>
           <div className="settings-tip">
             <Leaf size={17} />
             <span>
-              <b>Mẹo nhỏ</b>
+              <b>Lưu ý</b>
               <small>Cấu hình được tự lưu trên thiết bị này.</small>
             </span>
           </div>
@@ -1858,92 +1854,6 @@ function SettingsPage({
         <button className="button button-primary" onClick={save}>
           <Check size={16} /> Lưu thay đổi
         </button>
-      </div>
-    </>
-  )
-}
-
-function Help({
-  faq,
-  setFaq,
-  toast,
-}: {
-  faq: number
-  setFaq: (n: number) => void
-  toast: (s: string) => void
-}) {
-  const topics = [
-    [
-      'Làm quen với định giá động',
-      'ShopMart phân tích giá cơ sở, mùa vụ, nhu cầu và tồn kho để đề xuất giá. Bạn có thể xem lý do trong tab Quản lý giá.',
-    ],
-    [
-      'Thiết lập quy tắc giá',
-      'Mở Định giá động → Quy tắc giá. Điều chỉnh hệ số và xem giá mẫu thay đổi ngay trước khi áp dụng.',
-    ],
-    [
-      'Quản lý sản phẩm',
-      'Mở Sản phẩm để tìm kiếm, lọc danh mục, xem tồn kho và giá. Dùng Thêm sản phẩm để tạo sản phẩm mới.',
-    ],
-    [
-      'Xuất báo cáo cửa hàng',
-      'Trong Báo cáo, chọn khoảng thời gian rồi xuất dữ liệu CSV tương thích Excel hoặc mở hộp thoại in để lưu PDF.',
-    ],
-  ]
-  return (
-    <>
-      <Heading
-        title="Trợ giúp"
-        description="Tìm câu trả lời nhanh hoặc kết nối với đội ngũ ShopMart."
-        action={
-          <button
-            className="button button-outline"
-            onClick={() => toast('Đã gửi yêu cầu hỗ trợ')}
-          >
-            <CircleHelp size={16} /> Liên hệ hỗ trợ
-          </button>
-        }
-      />
-      <div className="help-layout">
-        <section className="panel help-topics">
-          <h3>Bắt đầu từ điều bạn cần</h3>
-          {topics.map(([q, a], i) => (
-            <div className={`faq-item ${faq === i ? 'open' : ''}`} key={q}>
-              <button onClick={() => setFaq(faq === i ? -1 : i)}>
-                <span>0{i + 1}</span>
-                <b>{q}</b>
-                {faq === i ? <X size={15} /> : <Plus size={15} />}
-              </button>
-              {faq === i && <p>{a}</p>}
-            </div>
-          ))}
-        </section>
-        <aside className="help-aside">
-          <div className="support-visual">
-            <span className="support-head" />
-            <span className="support-body" />
-            <span className="support-headset" />
-          </div>
-          <section className="panel contact-panel">
-            <h3>Chúng tôi luôn ở đây.</h3>
-            <p>Đội ngũ hỗ trợ sẵn sàng giúp bạn.</p>
-            <div className="contact-detail">
-              <span>Hotline</span>
-              <b>1800 1234</b>
-            </div>
-            <div className="contact-detail">
-              <span>Email</span>
-              <b>support@shopmart.vn</b>
-            </div>
-            <button
-              className="button button-primary full-width"
-              onClick={() => toast('Đã mở yêu cầu hỗ trợ mới')}
-            >
-              Gửi yêu cầu <ArrowRight size={15} />
-            </button>
-            <small className="support-hours">Thứ 2 – Thứ 6, 08:00 – 18:00</small>
-          </section>
-        </aside>
       </div>
     </>
   )
