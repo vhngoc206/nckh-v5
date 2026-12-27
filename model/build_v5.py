@@ -110,8 +110,9 @@ def build(cache, boot):
     CG = V.cdl_h(Y, LST, sl_all, X, S); DHAT = np.full((S, T), np.nan); DHAT[SV, TV] = CG["D_hat"]
     DHAT = np.where(MISS, OBS/np.clip(1 - LOST, .1, 1), DHAT)              # thiếu giá: khôi phục theo giờ hết hàng, không qua γ
 
+    # Chọn nhóm theo mọi dòng, kể cả dòng thiếu giá, để danh sách nhóm giống V4/V5
     # M1 theo danh mục: γ (CDL-H) + CI bootstrap, γ naive
-    top = pd.Series(CV).value_counts().head(N_TOP_CATS).index.astype(int).tolist(); cats = []
+    top = pd.Series(CAT[sid_f[ok | MISS[sid_f, t_f]]]).value_counts().head(N_TOP_CATS).index.astype(int).tolist(); cats = []
     for c in top:
         m = CV == c; uq, sl = np.unique(SV[m], return_inverse=True)
         fit = V.cdl_h(Y[m], LST[m], sl, X[m], len(uq))

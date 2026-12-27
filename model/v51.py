@@ -11,8 +11,8 @@ Khác V5:
 """
 from __future__ import annotations
 
-import json, sys
-from multiprocessing import Pool
+import json, os, sys
+import multiprocessing as mp
 
 import numpy as np
 
@@ -61,7 +61,9 @@ def recertify(cats, cv_of, jobs=2):
         c["noise_cv"], c["world"]["size"] = cv, size
         for name, g, k in (("main", c["gamma"], V.K_COST), ("dml", c["theta_DML"], V.K_COST), ("k40", c["gamma"], .4), ("k60", c["gamma"], .6)):
             tasks.append((A, g, size, lo, hi, k)); tag.append((c["category"], name))
-    with Pool(jobs) as p:
+    for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):      # tiến trình con chỉ dùng 1 luồng
+        os.environ[v] = "1"
+    with mp.get_context("spawn").Pool(jobs) as p:        # spawn: fork sau khi LightGBM đã mở luồng OpenMP dễ bị treo
         res = dict(zip(tag, p.map(_job, tasks, chunksize=1)))
     for c in cats:
         cert, ok = res[(c["category"], "main")]
